@@ -1,0 +1,40 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: suyori-core-ops-isolation
+  namespace: suyori
+  labels:
+    app.kubernetes.io/part-of: suyori
+    app.kubernetes.io/component: core
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: suyori-core
+      app.kubernetes.io/component: core
+  policyTypes:
+    - Ingress
+  ingress:
+    # Public Client API port 8080 is reachable by client-web and ingress controllers.
+    - ports:
+        - protocol: TCP
+          port: 8080
+      from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: client-web
+        - namespaceSelector:
+            matchLabels:
+              suyori.io/ingress-gateway: "true"
+
+    # Isolated read-only OpsService & /metrics port 9090 is restricted strictly
+    # to ops-ui and cluster monitoring scrapers.
+    - ports:
+        - protocol: TCP
+          port: 9090
+      from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: ops-ui
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring

@@ -1,0 +1,62 @@
+apiVersion: suyori.io/v1
+kind: ShelfBundle
+
+policy:
+  allow_profile_overrides: true
+  locked_shelf_ids: [home_continue_watching]
+
+layouts:
+  - placement: home
+    shelves:
+      - id: home_continue_watching
+        title: "Continue Watching"
+        source:
+          smart_view_ref: continue_watching
+        max_items: 20
+        empty_behavior: hide
+
+      - id: home_next_up
+        title: "Next Up"
+        source:
+          smart_view_ref: next_up_anime
+        max_items: 20
+        exclude_items_from_shelves: [home_continue_watching]
+        empty_behavior: hide
+
+      - id: home_missed_sequels
+        title: "Sequels You Missed"
+        source:
+          smart_view_ref: missed_sequels_anime
+        max_items: 20
+        empty_behavior: hide
+
+      - id: home_trending_unseen
+        title: "Trending Anime"
+        source:
+          smart_view_ref: trending_unseen_anime
+        max_items: 20
+        exclude_items_from_shelves: [home_continue_watching, home_next_up]
+        degraded_behavior: serve_stale
+
+  - placement: anime_home
+    shelves:
+      - id: anime_next_up
+        title: "Next Up (Anime)"
+        source:
+          smart_view_ref: next_up_anime
+        max_items: 25
+        empty_behavior: hide
+
+      - id: anime_ptw_finished
+        title: "Ready to Watch"
+        source:
+          smart_view_ref: ptw_finished_anime
+        max_items: 25
+        empty_behavior: hide
+
+      - id: anime_recommended_catalog
+        title: "Recommended For You"
+        source:
+          catalog_ref: anime_recommended
+        max_items: 20
+        degraded_behavior: serve_stale

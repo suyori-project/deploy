@@ -1,0 +1,13 @@
+apiVersion: v2
+name: suyori
+description: Declarative Helm v3 chart for Suyori Core with isolated read-only OpsService networking
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+home: https://github.com/suyori-project/deploy
+sources:
+  - https://github.com/suyori-project/core
+  - https://github.com/suyori-project/deploy
+maintainers:
+  - name: Suyori Project Contributors
+    url: https://github.com/suyori-project

@@ -1,0 +1,43 @@
+replicaCount: 2
+
+image:
+  repository: ghcr.io/suyori-project/core
+  tag: "0.1.0"
+  pullPolicy: IfNotPresent
+
+service:
+  type: ClusterIP
+  publicPort: 8080
+  opsPort: 9090
+
+existingSecret: suyori-core-secrets
+
+networkPolicy:
+  enabled: true
+  ingressGatewayNamespaceLabels:
+    suyori.io/ingress-gateway: "true"
+  monitoringNamespaceName: monitoring
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 128Mi
+  limits:
+    cpu: 1000m
+    memory: 512Mi
+
+config:
+  haMode: true
+  hotReload: true
+  postgresMaxConnections: 40
+  postgresTlsMode: verify-full
+  infrastructure:
+    eventBusBackend: postgres
+    clientTransportBackend: websocket_and_sse
+    distributedCacheBackend: postgres
+    presenceStoreBackend: postgres
+    outboxQueueBackend: postgres
+    leaseCoordinatorBackend: postgres
+  pluginRunnerEndpoint: "http://suyori-plugin-runner:50051"
+  oidcIssuerUrl: "https://id.example.org"
+  oidcClientId: "suyori"

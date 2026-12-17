@@ -1,0 +1,32 @@
+apiVersion: suyori.io/v1
+kind: CatalogBundle
+
+catalogs:
+  - id: anime_trending
+    title: "Trending Anime"
+    domain: anime
+    cache_ttl_seconds: 1800
+    stale_while_revalidate_seconds: 86400
+    source:
+      type: plugin_catalog
+      plugin_id: metadata_anilist
+      remote_catalog_id: trending
+      filters:
+        is_adult: "false"
+
+  - id: anime_recommended
+    title: "Recommended For You"
+    domain: anime
+    cache_ttl_seconds: 3600
+    stale_while_revalidate_seconds: 86400
+    source:
+      type: plugin_recommendation
+      plugin_id: metadata_anilist
+      seed_statuses: [completed, watching]
+      min_seed_score: 75
+
+  - id: local_anime_canonical
+    title: "Local Canonical Anime"
+    domain: anime
+    source:
+      type: local_canonical

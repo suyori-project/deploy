@@ -1,0 +1,96 @@
+apiVersion: suyori.io/v1
+kind: SmartViewBundle
+
+views:
+  - id: continue_watching
+    title: "Continue Watching"
+    domain: mixed
+    uses: [home]
+    builtin: continue_watching
+    sort:
+      - by: library.last_watched_at
+        direction: desc
+    limit: 25
+
+  - id: next_up_anime
+    title: "Next Up"
+    domain: anime
+    uses: [home, notification]
+    builtin: next_up
+    filter:
+      all:
+        - field: library.status
+          op: in
+          value: [watching, rewatching]
+        - field: library.has_unwatched_aired_episodes
+          op: eq
+          value: true
+    sort:
+      - by: library.last_watched_at
+        direction: desc
+    limit: 30
+
+  - id: missed_sequels_anime
+    title: "Sequels You Missed"
+    domain: anime
+    uses: [home, discovery, notification]
+    builtin: missed_sequels
+    filter:
+      all:
+        - field: media.domain
+          op: eq
+          value: anime
+        - field: media.release_status
+          op: in
+          value: [releasing, finished]
+        - field: library.in_library
+          op: eq
+          value: false
+        - relation_exists:
+            relation_type: prequel
+            max_depth: 1
+            where:
+              field: library.status
+              op: eq
+              value: completed
+    sort:
+      - by: media.started_at
+        direction: desc
+    deduplicate_by: canonical_id
+    limit: 30
+
+  - id: ptw_finished_anime
+    title: "Plan to Watch (Finished)"
+    domain: anime
+    uses: [home, collection]
+    filter:
+      all:
+        - field: media.domain
+          op: eq
+          value: anime
+        - field: library.status
+          op: eq
+          value: plan_to_watch
+        - field: media.release_status
+          op: eq
+          value: finished
+    sort:
+      - by: media.community_score
+        direction: desc
+    limit: 40
+
+  - id: trending_unseen_anime
+    title: "Trending You Haven't Seen"
+    domain: anime
+    uses: [home, discovery]
+    base_catalog_ref: anime_trending
+    filter:
+      not:
+        field: library.status
+        op: in
+        value: [completed, dropped, watching, rewatching]
+    sort:
+      - by: catalog.rank
+        direction: asc
+    deduplicate_by: franchise_root
+    limit: 25

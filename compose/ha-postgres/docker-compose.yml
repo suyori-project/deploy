@@ -1,0 +1,110 @@
+name: suyori-ha-postgres
+
+x-core-common: &core-common
+  image: ghcr.io/suyori-project/core:0.1.0
+  restart: unless-stopped
+  command: ["--config", "/etc/suyori/server.yaml"]
+  depends_on:
+    postgres:
+      condition: service_healthy
+    plugin-runner:
+      condition: service_started
+  volumes:
+    - ./config:/etc/suyori:ro
+  secrets:
+    - postgres_dsn
+    - token_kek
+    - session_signing_key
+    - oidc_client_secret
+    - prowlarr_api_key
+  networks:
+    - public
+    - internal
+    - ops
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: suyori
+      POSTGRES_USER: suyori
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets:
+      - postgres_password
+    volumes:
+      - pg_ha_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U suyori -d suyori"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - internal
+
+  plugin-runner:
+    image: ghcr.io/suyori-project/plugin-runner:0.1.0
+    restart: unless-stopped
+    environment:
+      SUYORI_LISTEN_ADDR: "0.0.0.0:50051"
+    secrets:
+      - oidc_client_secret
+      - prowlarr_api_key
+    networks:
+      - internal
+
+  core-1:
+    <<: *core-common
+    ports:
+      - "8081:8080"
+
+  core-2:
+    <<: *core-common
+    ports:
+      - "8082:8080"
+
+  client-web:
+    image: ghcr.io/suyori-project/client-web:0.1.0
+    restart: unless-stopped
+    depends_on:
+      - core-1
+      - core-2
+    ports:
+      - "3000:8080"
+    networks:
+      - public
+
+  ops-ui:
+    image: ghcr.io/suyori-project/ops-ui:0.1.0
+    restart: unless-stopped
+    depends_on:
+      - core-1
+      - core-2
+    ports:
+      - "127.0.0.1:8090:8090"
+    networks:
+      - ops
+
+secrets:
+  postgres_password:
+    file: ./secrets/postgres-password
+  postgres_dsn:
+    file: ./secrets/postgres-dsn
+  token_kek:
+    file: ./secrets/token-kek
+  session_signing_key:
+    file: ./secrets/session-signing-key
+  oidc_client_secret:
+    file: ./secrets/oidc-client-secret
+  prowlarr_api_key:
+    file: ./secrets/prowlarr-api-key
+
+volumes:
+  pg_ha_data:
+
+networks:
+  public:
+  internal:
+    internal: true
+  ops:
+    internal: true

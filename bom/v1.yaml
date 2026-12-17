@@ -1,0 +1,170 @@
+apiVersion: suyori.io/v1
+kind: ReleaseBillOfMaterials
+release_train: "0.1.0"
+contract_version: "v1"
+
+components:
+  # Core platform, SDK, clients, and tooling
+  - name: contracts
+    repository: https://github.com/suyori-project/contracts
+    version: "0.1.0"
+    contract_version: "v1"
+    license_spdx: "MIT OR Apache-2.0"
+    category: contracts
+
+  - name: sdk-rust
+    repository: https://github.com/suyori-project/sdk-rust
+    version: "0.1.0"
+    contract_version: "v1"
+    license_spdx: "MIT OR Apache-2.0"
+    category: sdk
+
+  - name: core
+    repository: https://github.com/suyori-project/core
+    image: ghcr.io/suyori-project/core:0.1.0
+    version: "0.1.0"
+    contract_version: "v1"
+    license_spdx: "AGPL-3.0-or-later"
+    category: server
+
+  - name: client-core
+    repository: https://github.com/suyori-project/client-core
+    version: "0.1.0"
+    contract_version: "v1"
+    license_spdx: "MIT OR Apache-2.0"
+    category: client
+
+  - name: client-web
+    repository: https://github.com/suyori-project/client-web
+    image: ghcr.io/suyori-project/client-web:0.1.0
+    version: "0.1.0"
+    contract_version: "v1"
+    license_spdx: "AGPL-3.0-or-later"
+    category: client
+
+  - name: ops-ui
+    repository: https://github.com/suyori-project/ops-ui
+    image: ghcr.io/suyori-project/ops-ui:0.1.0
+    version: "0.1.0"
+    contract_version: "v1"
+    license_spdx: "AGPL-3.0-or-later"
+    category: ops
+
+  - name: cli
+    repository: https://github.com/suyori-project/cli
+    version: "0.1.0"
+    contract_version: "v1"
+    license_spdx: "Apache-2.0"
+    category: tooling
+
+  - name: deploy
+    repository: https://github.com/suyori-project/deploy
+    version: "0.1.0"
+    contract_version: "v1"
+    license_spdx: "Apache-2.0"
+    category: deploy
+
+  - name: plugin-runner
+    repository: https://github.com/suyori-project/plugin-runner
+    image: ghcr.io/suyori-project/plugin-runner:0.1.0
+    version: "0.1.0"
+    contract_version: "v1"
+    license_spdx: "AGPL-3.0-or-later"
+    category: tooling
+
+  # Public official plugins
+  - name: plugin-identity-oidc
+    repository: https://github.com/suyori-project/plugin-identity-oidc
+    image: ghcr.io/suyori-project/plugin-identity-oidc:0.1.0
+    version: "0.1.0"
+    contract_version: "v1"
+    license_spdx: "AGPL-3.0-or-later"
+    category: plugin-identity
+
+  - name: plugin-library-anilist
+    repository: https://github.com/suyori-project/plugin-library-anilist
+    image: ghcr.io/suyori-project/plugin-library-anilist:0.1.0
+    version: "0.1.0"
+    contract_version: "v1"
+    license_spdx: "AGPL-3.0-or-later"
+    category: plugin-library
+
+  - name: plugin-metadata-anilist
+    repository: https://github.com/suyori-project/plugin-metadata-anilist
+    image: ghcr.io/suyori-project/plugin-metadata-anilist:0.1.0
+    version: "0.1.0"
+    contract_version: "v1"
+    license_spdx: "AGPL-3.0-or-later"
+    category: plugin-metadata
+
+  - name: plugin-metadata-anidb
+    repository: https://github.com/suyori-project/plugin-metadata-anidb
+    image: ghcr.io/suyori-project/plugin-metadata-anidb:0.1.0
+    version: "0.1.0"
+    contract_version: "v1"
+    license_spdx: "AGPL-3.0-or-later"
+    category: plugin-metadata
+
+  - name: plugin-mapping-ids
+    repository: https://github.com/suyori-project/plugin-mapping-ids
+    image: ghcr.io/suyori-project/plugin-mapping-ids:0.1.0
+    version: "0.1.0"
+    contract_version: "v1"
+    license_spdx: "AGPL-3.0-or-later"
+    category: plugin-mapping
+
+  - name: plugin-indexer-prowlarr
+    repository: https://github.com/suyori-project/plugin-indexer-prowlarr
+    image: ghcr.io/suyori-project/plugin-indexer-prowlarr:0.1.0
+    version: "0.1.0"
+    contract_version: "v1"
+    license_spdx: "AGPL-3.0-or-later"
+    category: plugin-indexer
+
+  - name: plugin-indexer-torznab
+    repository: https://github.com/suyori-project/plugin-indexer-torznab
+    image: ghcr.io/suyori-project/plugin-indexer-torznab:0.1.0
+    version: "0.1.0"
+    contract_version: "v1"
+    license_spdx: "AGPL-3.0-or-later"
+    category: plugin-indexer
+
+  - name: plugin-indexer-newznab
+    repository: https://github.com/suyori-project/plugin-indexer-newznab
+    image: ghcr.io/suyori-project/plugin-indexer-newznab:0.1.0
+    version: "0.1.0"
+    contract_version: "v1"
+    license_spdx: "AGPL-3.0-or-later"
+    category: plugin-indexer
+
+  - name: plugin-intel-rules
+    repository: https://github.com/suyori-project/plugin-intel-rules
+    image: ghcr.io/suyori-project/plugin-intel-rules:0.1.0
+    version: "0.1.0"
+    contract_version: "v1"
+    license_spdx: "AGPL-3.0-or-later"
+    category: plugin-release-intelligence
+
+  - name: plugin-source-http
+    repository: https://github.com/suyori-project/plugin-source-http
+    image: ghcr.io/suyori-project/plugin-source-http:0.1.0
+    version: "0.1.0"
+    contract_version: "v1"
+    license_spdx: "AGPL-3.0-or-later"
+    category: plugin-source
+
+  - name: plugin-source-nntp
+    repository: https://github.com/suyori-project/plugin-source-nntp
+    image: ghcr.io/suyori-project/plugin-source-nntp:0.1.0
+    version: "0.1.0"
+    contract_version: "v1"
+    license_spdx: "AGPL-3.0-or-later"
+    category: plugin-source
+
+  - name: plugin-storage-local
+    repository: https://github.com/suyori-project/plugin-storage-local
+    image: ghcr.io/suyori-project/plugin-storage-local:0.1.0
+    version: "0.1.0"
+    contract_version: "v1"
+    license_spdx: "AGPL-3.0-or-later"
+    category: plugin-storage

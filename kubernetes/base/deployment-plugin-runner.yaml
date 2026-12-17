@@ -1,0 +1,60 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: suyori-plugin-runner
+  namespace: suyori
+  labels:
+    app.kubernetes.io/name: suyori-plugin-runner
+    app.kubernetes.io/component: plugin-runner
+    app.kubernetes.io/part-of: suyori
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: suyori-plugin-runner
+      app.kubernetes.io/component: plugin-runner
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: suyori-plugin-runner
+        app.kubernetes.io/component: plugin-runner
+        app.kubernetes.io/part-of: suyori
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: plugin-runner
+          image: ghcr.io/suyori-project/plugin-runner:0.1.0
+          env:
+            - name: SUYORI_LISTEN_ADDR
+              value: "0.0.0.0:50051"
+          ports:
+            - name: connectrpc
+              containerPort: 50051
+              protocol: TCP
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+          volumeMounts:
+            - name: secrets
+              mountPath: /run/secrets/suyori
+              readOnly: true
+      volumes:
+        - name: secrets
+          secret:
+            secretName: suyori-core-secrets
+            defaultMode: 0400

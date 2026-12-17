@@ -1,0 +1,100 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "suyori.fullname" . }}-config
+  labels:
+    {{- include "suyori.labels" . | nindent 4 }}
+data:
+  server.yaml: |
+    apiVersion: suyori.io/v1
+    kind: ServerConfig
+    server:
+      public_listen: "0.0.0.0:{{ .Values.service.publicPort }}"
+      ops_listen: "0.0.0.0:{{ .Values.service.opsPort }}"
+      ha_mode: {{ .Values.config.haMode }}
+      hot_reload: {{ .Values.config.hotReload }}
+    database:
+      postgres:
+        dsn_file: "file:///run/secrets/suyori/postgres-dsn"
+        max_connections: {{ .Values.config.postgresMaxConnections }}
+        tls_mode: {{ .Values.config.postgresTlsMode }}
+    security:
+      token_encryption_key_file: "file:///run/secrets/suyori/token-kek"
+      session_signing_key_file: "file:///run/secrets/suyori/session-signing-key"
+    infrastructure:
+      event_bus:
+        backend: {{ .Values.config.infrastructure.eventBusBackend }}
+      client_transport:
+        backend: {{ .Values.config.infrastructure.clientTransportBackend }}
+        heartbeat_seconds: 20
+      distributed_cache:
+        backend: {{ .Values.config.infrastructure.distributedCacheBackend }}
+      presence_store:
+        backend: {{ .Values.config.infrastructure.presenceStoreBackend }}
+      outbox_queue:
+        backend: {{ .Values.config.infrastructure.outboxQueueBackend }}
+      lease_coordinator:
+        backend: {{ .Values.config.infrastructure.leaseCoordinatorBackend }}
+    plugins:
+      - id: identity_oidc
+        endpoint: {{ .Values.config.pluginRunnerEndpoint | quote }}
+        categories: [identity]
+        timeout_ms: 5000
+        secret_files:
+          client_secret: "file:///run/secrets/suyori/oidc-client-secret"
+        config:
+          issuer_url: {{ .Values.config.oidcIssuerUrl | quote }}
+          client_id: {{ .Values.config.oidcClientId | quote }}
+      - id: library_anilist
+        endpoint: {{ .Values.config.pluginRunnerEndpoint | quote }}
+        categories: [library]
+        timeout_ms: 8000
+      - id: metadata_anilist
+        endpoint: {{ .Values.config.pluginRunnerEndpoint | quote }}
+        categories: [metadata, catalog, recommendation]
+        timeout_ms: 8000
+      - id: storage_local
+        endpoint: {{ .Values.config.pluginRunnerEndpoint | quote }}
+        categories: [storage]
+        timeout_ms: 5000
+    presentation:
+      catalog_files: ["./catalogs.yaml"]
+      smart_view_files: ["./smart-views.yaml"]
+      shelf_files: ["./shelves.yaml"]
+
+  catalogs.yaml: |
+    apiVersion: suyori.io/v1
+    kind: CatalogBundle
+    catalogs:
+      - id: local_anime_canonical
+        title: "Local Canonical Anime"
+        domain: anime
+        source:
+          type: local_canonical
+
+  smart-views.yaml: |
+    apiVersion: suyori.io/v1
+    kind: SmartViewBundle
+    views:
+      - id: continue_watching
+        title: "Continue Watching"
+        domain: mixed
+        uses: [home]
+        builtin: continue_watching
+        limit: 25
+
+  shelves.yaml: |
+    apiVersion: suyori.io/v1
+    kind: ShelfBundle
+    policy:
+      allow_profile_overrides: true
+      locked_shelf_ids: [home_continue_watching]
+    layouts:
+      - placement: home
+        shelves:
+          - id: home_continue_watching
+            title: "Continue Watching"
+            source:
+              smart_view_ref: continue_watching
+            max_items: 20
+            empty_behavior: hide

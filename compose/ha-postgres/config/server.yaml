@@ -1,0 +1,150 @@
+apiVersion: suyori.io/v1
+kind: ServerConfig
+
+server:
+  public_listen: "0.0.0.0:8080"
+  ops_listen: "0.0.0.0:9090"
+  ha_mode: true
+  hot_reload: true
+
+database:
+  postgres:
+    dsn_file: "file:///run/secrets/postgres_dsn"
+    max_connections: 40
+    tls_mode: verify-full
+
+security:
+  token_encryption_key_file: "file:///run/secrets/token_kek"
+  session_signing_key_file: "file:///run/secrets/session_signing_key"
+
+infrastructure:
+  event_bus:
+    backend: postgres
+  client_transport:
+    backend: websocket_and_sse
+    heartbeat_seconds: 20
+  distributed_cache:
+    backend: postgres
+  presence_store:
+    backend: postgres
+  outbox_queue:
+    backend: postgres
+  lease_coordinator:
+    backend: postgres
+
+plugins:
+  - id: identity_oidc
+    endpoint: "http://plugin-runner:50051"
+    categories: [identity]
+    timeout_ms: 5000
+    secret_files:
+      client_secret: "file:///run/secrets/oidc_client_secret"
+    config:
+      issuer_url: "https://id.example.org"
+      client_id: "suyori"
+      scim_enabled: true
+
+  - id: library_anilist
+    endpoint: "http://plugin-runner:50051"
+    categories: [library]
+    timeout_ms: 8000
+    circuit_breaker:
+      failure_threshold: 5
+      cooldown_seconds: 60
+
+  - id: metadata_anilist
+    endpoint: "http://plugin-runner:50051"
+    categories: [metadata, catalog, recommendation]
+    timeout_ms: 8000
+
+  - id: metadata_anidb
+    endpoint: "http://plugin-runner:50051"
+    categories: [metadata, release_intelligence]
+    timeout_ms: 10000
+    max_concurrency: 2
+
+  - id: mapping_ids
+    endpoint: "http://plugin-runner:50051"
+    categories: [mapping]
+    timeout_ms: 3000
+
+  - id: indexer_prowlarr
+    endpoint: "http://plugin-runner:50051"
+    categories: [indexer]
+    timeout_ms: 12000
+    secret_files:
+      api_key: "file:///run/secrets/prowlarr_api_key"
+
+  - id: storage_local
+    endpoint: "http://plugin-runner:50051"
+    categories: [storage]
+    timeout_ms: 5000
+
+identity:
+  default_provider_plugin_id: identity_oidc
+  self_service_tracker_oauth: true
+  rbac:
+    roles:
+      operator:
+        ops_read: true
+        multi_profile: true
+        max_profiles: 5
+        watch_together_host: true
+        ranking_profile: default_direct
+        delivery_policy: direct_first
+      member:
+        ops_read: false
+        multi_profile: false
+        max_profiles: 1
+        watch_together_host: true
+        ranking_profile: default_direct
+        delivery_policy: direct_first
+    group_mappings:
+      suyori_admins: [operator]
+      suyori_users: [member]
+
+metadata:
+  cache_ttl_seconds: 86400
+  stale_while_revalidate_seconds: 604800
+  domain_precedence:
+    anime:
+      titles: [metadata_anilist, metadata_anidb]
+      synopses: [metadata_anilist, metadata_anidb]
+      episodes: [metadata_anidb, metadata_anilist]
+      relations: [metadata_anilist, metadata_anidb]
+      artwork: [metadata_anilist]
+
+library_sync:
+  poll_interval_seconds: 300
+  trackers:
+    - plugin_id: library_anilist
+      domains: [anime]
+      sync_role: bidirectional
+      conflict_policy: non_regressive_merge
+      unsupported_status_strategy: skip_status_push
+
+ranking_profiles:
+  default_direct:
+    cached_only: true
+    allowed_protocols: [storage_path, http_direct, usenet_nzb, bittorrent]
+    signal_weights:
+      verified_hash: 5000
+      dual_audio: 500
+
+delivery_policies:
+  direct_first:
+    prefer_direct_redirect: true
+    allow_lossless_remux: true
+    allow_audio_transcode: true
+    allow_video_transcode: false
+    preserve_ass_subtitles: true
+    preserve_embedded_fonts: true
+    preserve_chapters: true
+    preserve_hdr_metadata: true
+    preferred_hw_accel: [none]
+    max_concurrent_transforms: 2
+
+presentation:
+  catalog_files: ["./catalogs.yaml"]
+  smart_view_files: ["./smart-views.yaml"]
+  shelf_files: ["./shelves.yaml"]

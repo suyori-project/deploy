@@ -1,0 +1,31 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "suyori.fullname" . }}-public
+  labels:
+    {{- include "suyori.labels" . | nindent 4 }}
+spec:
+  type: {{ .Values.service.type }}
+  selector:
+    {{- include "suyori.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: public
+      port: {{ .Values.service.publicPort }}
+      targetPort: public
+      protocol: TCP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "suyori.fullname" . }}-ops
+  labels:
+    {{- include "suyori.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "suyori.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: ops
+      port: {{ .Values.service.opsPort }}
+      targetPort: ops
+      protocol: TCP

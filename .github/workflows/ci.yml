@@ -1,0 +1,31 @@
+name: Deploy Validation CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install validation dependencies
+        run: python3 -m pip install --no-cache-dir pyyaml jsonschema referencing yamllint
+
+      - name: Lint YAML manifests
+        run: yamllint .
+
+      - name: Validate schemas, HA topologies, and BOM
+        run: python3 scripts/validate_deploy.py
+
+  hygiene:
+    uses: suyori-project/.github/.github/workflows/reusable-public-hygiene.yml@main

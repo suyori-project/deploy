@@ -1,0 +1,94 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: suyori-core-public
+  namespace: suyori
+  labels:
+    app.kubernetes.io/name: suyori-core
+    app.kubernetes.io/component: core
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: suyori-core
+    app.kubernetes.io/component: core
+  ports:
+    - name: public
+      port: 8080
+      targetPort: public
+      protocol: TCP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: suyori-core-ops
+  namespace: suyori
+  labels:
+    app.kubernetes.io/name: suyori-core
+    app.kubernetes.io/component: core-ops
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: suyori-core
+    app.kubernetes.io/component: core
+  ports:
+    - name: ops
+      port: 9090
+      targetPort: ops
+      protocol: TCP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: suyori-plugin-runner
+  namespace: suyori
+  labels:
+    app.kubernetes.io/name: suyori-plugin-runner
+    app.kubernetes.io/component: plugin-runner
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: suyori-plugin-runner
+    app.kubernetes.io/component: plugin-runner
+  ports:
+    - name: connectrpc
+      port: 50051
+      targetPort: connectrpc
+      protocol: TCP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: suyori-client-web
+  namespace: suyori
+  labels:
+    app.kubernetes.io/name: suyori-client-web
+    app.kubernetes.io/component: client-web
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: suyori-client-web
+    app.kubernetes.io/component: client-web
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+      protocol: TCP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: suyori-ops-ui
+  namespace: suyori
+  labels:
+    app.kubernetes.io/name: suyori-ops-ui
+    app.kubernetes.io/component: ops-ui
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: suyori-ops-ui
+    app.kubernetes.io/component: ops-ui
+  ports:
+    - name: ops-http
+      port: 8090
+      targetPort: ops-http
+      protocol: TCP
