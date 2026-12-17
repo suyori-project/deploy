@@ -1,0 +1,87 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: suyori-worker-ffmpeg
+  namespace: suyori
+  labels:
+    app.kubernetes.io/name: suyori-worker-ffmpeg
+    app.kubernetes.io/component: worker-ffmpeg
+    app.kubernetes.io/part-of: suyori
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: suyori-worker-ffmpeg
+      app.kubernetes.io/component: worker-ffmpeg
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: suyori-worker-ffmpeg
+        app.kubernetes.io/component: worker-ffmpeg
+        app.kubernetes.io/part-of: suyori
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: worker-ffmpeg
+          image: ghcr.io/suyori-project/worker-ffmpeg:0.1.0
+          env:
+            - name: SUYORI_LISTEN_ADDR
+              value: "0.0.0.0:8081"
+            - name: SUYORI_WORKER_PUBLIC_BASE_URL
+              value: "http://suyori-worker-ffmpeg.suyori.svc.cluster.local:8081"
+            - name: SUYORI_WORKER_HW_ACCEL
+              value: "none"
+            - name: SUYORI_WORKER_MAX_SESSIONS
+              value: "4"
+            - name: SUYORI_WORKER_WORK_DIR
+              value: "/tmp/suyori-worker-ffmpeg"
+          ports:
+            - name: connectrpc
+              containerPort: 8081
+              protocol: TCP
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            requests:
+              cpu: 250m
+              memory: 256Mi
+            limits:
+              cpu: 2000m
+              memory: 2Gi
+          volumeMounts:
+            - name: work-dir
+              mountPath: /tmp/suyori-worker-ffmpeg
+      volumes:
+        - name: work-dir
+          emptyDir:
+            sizeLimit: 2Gi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: suyori-worker-ffmpeg
+  namespace: suyori
+  labels:
+    app.kubernetes.io/name: suyori-worker-ffmpeg
+    app.kubernetes.io/component: worker-ffmpeg
+    app.kubernetes.io/part-of: suyori
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: suyori-worker-ffmpeg
+    app.kubernetes.io/component: worker-ffmpeg
+  ports:
+    - name: connectrpc
+      port: 8081
+      targetPort: connectrpc
+      protocol: TCP

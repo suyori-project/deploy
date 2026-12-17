@@ -1,0 +1,64 @@
+# Example CRDs reconciled by suyori-project/operator (suyori.io/v1alpha1).
+# Install the operator CRDs before applying this manifest as an alternative
+# to managing suyori-core directly through static Kustomize Deployments.
+apiVersion: suyori.io/v1alpha1
+kind: SuyoriInstance
+metadata:
+  name: suyori-ha
+  namespace: suyori
+spec:
+  replicas: 2
+  image: ghcr.io/suyori-project/core:0.1.0
+  ha_mode: true
+  public_port: 8080
+  ops_port: 9090
+  postgres_secret_ref:
+    name: suyori-postgres-secret
+    dsn_key: dsn
+    tls_mode: verify-full
+  security_secret_ref:
+    name: suyori-security-secret
+    token_encryption_key: token-kek
+    session_signing_key: session-signing-key
+  infrastructure:
+    event_bus:
+      backend: postgres
+    client_transport:
+      backend: websocket_and_sse
+      heartbeat_seconds: 30
+    distributed_cache:
+      backend: postgres
+    presence_store:
+      backend: postgres
+    outbox_queue:
+      backend: postgres
+    lease_coordinator:
+      backend: postgres
+---
+apiVersion: suyori.io/v1alpha1
+kind: SuyoriPlugin
+metadata:
+  name: oidc-default
+  namespace: suyori
+spec:
+  instance_ref: suyori-ha
+  plugin_id: oidc_default
+  endpoint: http://suyori-plugin-runner.suyori.svc.cluster.local:50051
+  categories:
+    - identity
+  enabled: true
+  timeout_ms: 5000
+---
+apiVersion: suyori.io/v1alpha1
+kind: SuyoriPlugin
+metadata:
+  name: worker-ffmpeg
+  namespace: suyori
+spec:
+  instance_ref: suyori-ha
+  plugin_id: worker_ffmpeg
+  endpoint: http://suyori-worker-ffmpeg.suyori.svc.cluster.local:8081
+  categories:
+    - playback_transform
+  enabled: true
+  timeout_ms: 15000
