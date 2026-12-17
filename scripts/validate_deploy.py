@@ -12,6 +12,8 @@ import jsonschema
 import yaml
 from referencing import Registry, Resource
 
+import verify_bom
+
 ROOT = Path(__file__).resolve().parent.parent
 SCHEMAS_DIR = ROOT / "schemas" / "v1"
 
@@ -200,6 +202,53 @@ def validate_kubernetes_manifests(
             "kubernetes/base/networkpolicy.yaml: missing NetworkPolicy ingress rule isolating ops port 9090"
         )
 
+    overlay_dir = ROOT / "kubernetes" / "overlays" / "ha-full"
+    if not overlay_dir.is_dir():
+        failures.append("kubernetes/overlays/ha-full: missing ha-full overlay directory")
+        return failures
+
+    kustomization_path = overlay_dir / "kustomization.yaml"
+    if not kustomization_path.is_file():
+        failures.append("kubernetes/overlays/ha-full/kustomization.yaml: missing Kustomization file")
+    else:
+        kust_doc = yaml.safe_load(kustomization_path.read_text(encoding="utf-8")) or {}
+        for res in kust_doc.get("resources", []):
+            res_path = (overlay_dir / str(res)).resolve()
+            if not res_path.exists():
+                failures.append(f"kubernetes/overlays/ha-full/kustomization.yaml: missing resource `{res}`")
+
+    found_operator_instance = False
+    for path in sorted(overlay_dir.glob("*.yaml")):
+        docs = [d for d in yaml.safe_load_all(path.read_text(encoding="utf-8")) if d is not None]
+        if not docs:
+            failures.append(f"{path}: empty YAML manifest")
+            continue
+        print(f"[k8s overlay ok] kubernetes/overlays/ha-full/{path.name} ({len(docs)} doc(s))")
+
+        for doc in docs:
+            kind = doc.get("kind")
+            api_version = doc.get("apiVersion")
+            if kind == "NetworkPolicy" and path.name == "networkpolicy-bridges.yaml":
+                for rule in doc.get("spec", {}).get("ingress", []):
+                    ports = [p.get("port") for p in rule.get("ports", [])]
+                    if 9090 in ports:
+                        failures.append(
+                            "kubernetes/overlays/ha-full/networkpolicy-bridges.yaml: bridges must never access ops port 9090"
+                        )
+            elif api_version == "suyori.io/v1alpha1" and kind == "SuyoriInstance":
+                found_operator_instance = True
+                spec = doc.get("spec", {})
+                if spec.get("ha_mode"):
+                    infra = spec.get("infrastructure", {})
+                    for sub in HA_CHECK_SUBSYSTEMS:
+                        if infra.get(sub, {}).get("backend") == "in_memory":
+                            failures.append(
+                                f"kubernetes/overlays/ha-full/{path.name}: SuyoriInstance ha_mode=true forbids {sub}=in_memory"
+                            )
+
+    if not found_operator_instance:
+        failures.append("kubernetes/overlays/ha-full/operator-example.yaml: missing SuyoriInstance example CRD")
+
     return failures
 
 
@@ -234,31 +283,7 @@ def validate_helm_and_bom() -> list[str]:
         else:
             print(f"[helm template ok] charts/suyori/templates/{tmpl}")
 
-    bom_path = ROOT / "bom" / "v1.yaml"
-    bom_doc = yaml.safe_load(bom_path.read_text(encoding="utf-8"))
-    if (
-        not isinstance(bom_doc, dict)
-        or bom_doc.get("apiVersion") != "suyori.io/v1"
-        or bom_doc.get("kind") != "ReleaseBillOfMaterials"
-        or bom_doc.get("contract_version") != "v1"
-    ):
-        failures.append(f"{bom_path}: invalid BOM header")
-    else:
-        components = bom_doc.get("components", [])
-        if not isinstance(components, list) or len(components) < 10:
-            failures.append(f"{bom_path}: expected Phase 1 public component entries")
-        else:
-            seen: set[str] = set()
-            for comp in components:
-                name = comp.get("name")
-                if not name or name in seen:
-                    failures.append(f"{bom_path}: invalid or duplicate component `{name}`")
-                seen.add(name)
-                if comp.get("contract_version") != "v1":
-                    failures.append(f"{bom_path}: component `{name}` must target contract_version v1")
-                if not comp.get("license_spdx"):
-                    failures.append(f"{bom_path}: component `{name}` missing license_spdx")
-            print(f"[bom ok] bom/v1.yaml ({len(components)} public components)")
+    failures.extend(verify_bom.verify_bom(check_remote=False))
 
     return failures
 

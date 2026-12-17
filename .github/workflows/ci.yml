@@ -24,8 +24,11 @@ jobs:
       - name: Lint YAML manifests
         run: yamllint .
 
-      - name: Validate schemas, HA topologies, and BOM
+      - name: Validate schemas, HA topologies, and manifests
         run: python3 scripts/validate_deploy.py
+
+      - name: Verify release BOM compatibility and image alignment
+        run: python3 scripts/verify_bom.py
 
   hygiene:
     uses: suyori-project/.github/.github/workflows/reusable-public-hygiene.yml@main
