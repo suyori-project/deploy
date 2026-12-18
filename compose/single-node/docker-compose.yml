@@ -25,9 +25,14 @@ services:
     restart: unless-stopped
     environment:
       SUYORI_LISTEN_ADDR: "0.0.0.0:50051"
+      SUYORI_RUNNER_CONFIG: "/etc/suyori/plugin-runner.yaml"
+    volumes:
+      - ./config/plugin-runner.yaml:/etc/suyori/plugin-runner.yaml:ro
+      - ./media:/media:ro
     secrets:
       - oidc_client_secret
-      - prowlarr_api_key
+      - anilist_client_secret
+      - storage_signing_key
     networks:
       - internal
 
@@ -46,8 +51,6 @@ services:
       - postgres_dsn
       - token_kek
       - session_signing_key
-      - oidc_client_secret
-      - prowlarr_api_key
     ports:
       - "8080:8080"
     networks:
@@ -60,16 +63,23 @@ services:
     restart: unless-stopped
     depends_on:
       - core
+      - plugin-runner
+    environment:
+      SUYORI_CORE_UPSTREAM: "core:8080"
+      SUYORI_PLUGIN_RUNNER_UPSTREAM: "plugin-runner:50051"
     ports:
       - "3000:8080"
     networks:
       - public
+      - internal
 
   ops-ui:
     image: ghcr.io/suyori-project/ops-ui:0.1.0
     restart: unless-stopped
     depends_on:
       - core
+    environment:
+      SUYORI_OPS_UPSTREAM: "core:9090"
     ports:
       - "127.0.0.1:8090:8090"
     networks:
@@ -86,8 +96,10 @@ secrets:
     file: ./secrets/session-signing-key
   oidc_client_secret:
     file: ./secrets/oidc-client-secret
-  prowlarr_api_key:
-    file: ./secrets/prowlarr-api-key
+  anilist_client_secret:
+    file: ./secrets/anilist-client-secret
+  storage_signing_key:
+    file: ./secrets/storage-signing-key
 
 volumes:
   pg_data:

@@ -39,33 +39,36 @@ data:
         backend: postgres
     plugins:
       - id: identity_oidc
-        endpoint: "http://suyori-plugin-runner.suyori.svc.cluster.local:50051"
+        endpoint: "http://suyori-plugin-runner.suyori.svc.cluster.local:50051/plugins/identity_oidc"
         categories: [identity]
         timeout_ms: 5000
-        secret_files:
-          client_secret: "file:///run/secrets/suyori/oidc-client-secret"
-        config:
-          issuer_url: "https://id.example.org"
-          client_id: "suyori"
       - id: library_anilist
-        endpoint: "http://suyori-plugin-runner.suyori.svc.cluster.local:50051"
+        endpoint: "http://suyori-plugin-runner.suyori.svc.cluster.local:50051/plugins/library_anilist"
         categories: [library]
         timeout_ms: 8000
       - id: metadata_anilist
-        endpoint: "http://suyori-plugin-runner.suyori.svc.cluster.local:50051"
+        endpoint: "http://suyori-plugin-runner.suyori.svc.cluster.local:50051/plugins/metadata_anilist"
         categories: [metadata, catalog, recommendation]
         timeout_ms: 8000
       - id: metadata_anidb
-        endpoint: "http://suyori-plugin-runner.suyori.svc.cluster.local:50051"
-        categories: [metadata, release_intelligence]
+        endpoint: "http://suyori-plugin-runner.suyori.svc.cluster.local:50051/plugins/metadata_anidb"
+        categories: [metadata]
         timeout_ms: 10000
         max_concurrency: 2
       - id: mapping_ids
-        endpoint: "http://suyori-plugin-runner.suyori.svc.cluster.local:50051"
+        endpoint: "http://suyori-plugin-runner.suyori.svc.cluster.local:50051/plugins/mapping_ids"
         categories: [mapping]
         timeout_ms: 3000
+      - id: intel_rules
+        endpoint: "http://suyori-plugin-runner.suyori.svc.cluster.local:50051/plugins/intel_rules"
+        categories: [release_intelligence]
+        timeout_ms: 3000
+      - id: source_http
+        endpoint: "http://suyori-plugin-runner.suyori.svc.cluster.local:50051/plugins/source_http"
+        categories: [source]
+        timeout_ms: 5000
       - id: storage_local
-        endpoint: "http://suyori-plugin-runner.suyori.svc.cluster.local:50051"
+        endpoint: "http://suyori-plugin-runner.suyori.svc.cluster.local:50051/plugins/storage_local"
         categories: [storage]
         timeout_ms: 5000
     identity:
@@ -193,3 +196,37 @@ data:
               smart_view_ref: next_up_anime
             max_items: 25
             empty_behavior: hide
+
+  plugin-runner.yaml: |
+    listen: "0.0.0.0:50051"
+    plugins:
+      - kind: identity_oidc
+        id: identity_oidc
+        config:
+          issuer_url: "https://id.example.org"
+          client_id: "suyori"
+        secret_files:
+          client_secret: "file:///run/secrets/suyori/oidc-client-secret"
+      - kind: library_anilist
+        id: library_anilist
+        config:
+          oauth_client_id: "suyori-anilist"
+        secret_files:
+          oauth_client_secret: "file:///run/secrets/suyori/anilist-client-secret"
+      - kind: metadata_anilist
+        id: metadata_anilist
+      - kind: metadata_anidb
+        id: metadata_anidb
+      - kind: mapping_ids
+        id: mapping_ids
+      - kind: intel_rules
+        id: intel_rules
+      - kind: source_http
+        id: source_http
+      - kind: storage_local
+        id: storage_local
+        config:
+          root_dir: "/media"
+          url_base: "https://suyori.example.org/plugins/storage_local/files"
+        secret_files:
+          signing_key: "file:///run/secrets/suyori/storage-signing-key"

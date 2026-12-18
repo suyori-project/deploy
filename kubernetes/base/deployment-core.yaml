@@ -39,6 +39,18 @@ spec:
             - name: ops
               containerPort: 9090
               protocol: TCP
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: public
+            initialDelaySeconds: 5
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: public
+            initialDelaySeconds: 5
+            periodSeconds: 10
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

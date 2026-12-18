@@ -30,10 +30,23 @@ spec:
       containers:
         - name: client-web
           image: ghcr.io/suyori-project/client-web:0.1.0
+          env:
+            - name: SUYORI_CORE_UPSTREAM
+              value: "suyori-core.suyori.svc.cluster.local:8080"
+            - name: SUYORI_PLUGIN_RUNNER_UPSTREAM
+              value: "suyori-plugin-runner.suyori.svc.cluster.local:50051"
           ports:
             - name: http
               containerPort: 8080
               protocol: TCP
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: false

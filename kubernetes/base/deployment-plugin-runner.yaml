@@ -33,10 +33,24 @@ spec:
           env:
             - name: SUYORI_LISTEN_ADDR
               value: "0.0.0.0:50051"
+            - name: SUYORI_RUNNER_CONFIG
+              value: "/etc/suyori/plugin-runner.yaml"
           ports:
             - name: connectrpc
               containerPort: 50051
               protocol: TCP
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: connectrpc
+            initialDelaySeconds: 5
+            periodSeconds: 15
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: connectrpc
+            initialDelaySeconds: 3
+            periodSeconds: 10
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -50,10 +64,16 @@ spec:
               cpu: 500m
               memory: 256Mi
           volumeMounts:
+            - name: config
+              mountPath: /etc/suyori
+              readOnly: true
             - name: secrets
               mountPath: /run/secrets/suyori
               readOnly: true
       volumes:
+        - name: config
+          configMap:
+            name: suyori-core-config
         - name: secrets
           secret:
             secretName: suyori-core-secrets

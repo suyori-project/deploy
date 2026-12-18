@@ -1,0 +1,60 @@
+listen: "0.0.0.0:50051"
+
+plugins:
+  - kind: identity_oidc
+    id: identity_oidc
+    config:
+      issuer_url: "http://e2e-fixtures:4000"
+      client_id: "suyori-e2e"
+    secret_files:
+      client_secret: "file:///run/secrets/oidc_client_secret"
+
+  - kind: library_anilist
+    id: library_anilist
+    config:
+      graphql_url: "http://e2e-fixtures:4000/anilist/graphql"
+      oauth_authorize_url: "http://e2e-fixtures:4000/anilist/authorize"
+      oauth_token_url: "http://e2e-fixtures:4000/anilist/token"
+      oauth_client_id: "suyori-e2e-anilist"
+    secret_files:
+      oauth_client_secret: "file:///run/secrets/anilist_client_secret"
+
+  - kind: metadata_anilist
+    id: metadata_anilist
+    config:
+      graphql_url: "http://e2e-fixtures:4000/anilist/graphql"
+
+  - kind: metadata_anidb
+    id: metadata_anidb
+    config:
+      base_url: "http://e2e-fixtures:4000/anidb/httpapi"
+      client_name: "suyorie2e"
+      client_version: 1
+      min_interval_ms: 50
+      ban_cooldown_secs: 5
+
+  - kind: mapping_ids
+    id: mapping_ids
+    config:
+      dataset_paths:
+        - "/etc/suyori/mapping-dataset.json"
+
+  - kind: intel_rules
+    id: intel_rules
+    config:
+      rule_packs_dir: "/etc/suyori/rule-packs"
+
+  - kind: source_http
+    id: source_http
+    config:
+      allow_http: false
+      allow_private_hosts: false
+
+  - kind: storage_local
+    id: storage_local
+    config:
+      root_dir: "/media"
+      url_base: "http://client-web:8080/plugins/storage_local/files"
+      enable_sha256: false
+    secret_files:
+      signing_key: "file:///run/secrets/storage_signing_key"

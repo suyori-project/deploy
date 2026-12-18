@@ -1,6 +1,5 @@
 __pycache__/
-*.py[cod]
-.venv/
-.pytest_cache/
-*.local
-.DS_Store
+*.pyc
+e2e/.runtime/
+e2e/tests/node_modules/
+e2e/tests/test-results/

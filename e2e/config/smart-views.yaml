@@ -1,0 +1,30 @@
+apiVersion: suyori.io/v1
+kind: SmartViewBundle
+
+views:
+  - id: my_anime_library
+    title: "My Anime Library"
+    domain: anime
+    uses: [home]
+    filter:
+      all:
+        - field: media.domain
+          op: eq
+          value: anime
+        - field: library.in_library
+          op: eq
+          value: true
+    sort:
+      - by: library.updated_at
+        direction: desc
+    limit: 50
+
+  - id: continue_watching
+    title: "Continue Watching"
+    domain: mixed
+    uses: [home]
+    builtin: continue_watching
+    sort:
+      - by: library.last_watched_at
+        direction: desc
+    limit: 25
