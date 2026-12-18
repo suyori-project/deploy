@@ -95,7 +95,35 @@ def check_server_topology(label: str, doc: dict[str, Any]) -> list[str]:
         if pid in seen_ids:
             failures.append(f"{label}: duplicate plugin id `{pid}`")
         seen_ids.add(pid)
+        endpoint = str(plugin.get("endpoint", ""))
+        if "plugin-runner" in endpoint and f"/plugins/{pid}" not in endpoint:
+            failures.append(
+                f"{label}: plugin `{pid}` endpoint `{endpoint}` must include path prefix `/plugins/{pid}`"
+            )
 
+    return failures
+
+
+def validate_plugin_runner_config(label: str, doc: Any) -> list[str]:
+    failures: list[str] = []
+    if not isinstance(doc, dict):
+        return [f"{label}: plugin-runner.yaml must be a YAML mapping"]
+    plugins = doc.get("plugins")
+    if not isinstance(plugins, list) or not plugins:
+        return [f"{label}: plugin-runner.yaml must declare at least one plugin"]
+    seen_mounts: set[str] = set()
+    for entry in plugins:
+        if not isinstance(entry, dict) or not entry.get("enabled", True):
+            continue
+        mount_id = str(entry.get("id") or entry.get("kind") or "").strip()
+        if not mount_id:
+            failures.append(f"{label}: plugin entry missing `kind`/`id`")
+            continue
+        if mount_id in seen_mounts:
+            failures.append(f"{label}: duplicate mounted plugin id `{mount_id}`")
+        seen_mounts.add(mount_id)
+    if not failures:
+        print(f"[runner ok] {label} ({len(seen_mounts)} mounted plugins)")
     return failures
 
 
@@ -132,7 +160,33 @@ def validate_compose_stacks(
             if "postgres" not in services:
                 failures.append(f"{compose_path}: HA compose stack must declare postgres service")
 
+        # Verify plugin-runner mounts plugin-runner.yaml and web/ops configure upstream proxies
+        runner_svc = services.get("plugin-runner", {})
+        runner_vols = [str(v) for v in runner_svc.get("volumes", [])]
+        if not any("plugin-runner.yaml" in v for v in runner_vols):
+            failures.append(
+                f"{compose_path}: plugin-runner service must mount plugin-runner.yaml"
+            )
+        web_env = services.get("client-web", {}).get("environment", {})
+        if not web_env.get("SUYORI_CORE_UPSTREAM") or not web_env.get("SUYORI_PLUGIN_RUNNER_UPSTREAM"):
+            failures.append(
+                f"{compose_path}: client-web must set SUYORI_CORE_UPSTREAM and SUYORI_PLUGIN_RUNNER_UPSTREAM"
+            )
+        ops_env = ops_ui.get("environment", {})
+        if not ops_env.get("SUYORI_OPS_UPSTREAM"):
+            failures.append(f"{compose_path}: ops-ui must set SUYORI_OPS_UPSTREAM")
+
         config_dir = stack_dir / "config"
+        runner_cfg_path = config_dir / "plugin-runner.yaml"
+        if not runner_cfg_path.is_file():
+            failures.append(f"compose/{stack_name}/config/plugin-runner.yaml: missing runner config")
+        else:
+            failures.extend(
+                validate_plugin_runner_config(
+                    f"compose/{stack_name}/config/plugin-runner.yaml",
+                    yaml.safe_load(runner_cfg_path.read_text(encoding="utf-8")),
+                )
+            )
         for filename, schema_name in CONFIG_SCHEMA_MAP.items():
             cfg_path = config_dir / filename
             doc = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
@@ -288,10 +342,36 @@ def validate_helm_and_bom() -> list[str]:
     return failures
 
 
+def validate_e2e_configs(
+    schemas: dict[str, dict[str, Any]],
+    registry: Registry,
+) -> list[str]:
+    failures: list[str] = []
+    e2e_cfg_dir = ROOT / "e2e" / "config"
+    if not e2e_cfg_dir.is_dir():
+        return ["e2e/config: missing end-to-end configuration directory"]
+    for filename, schema_name in CONFIG_SCHEMA_MAP.items():
+        cfg_path = e2e_cfg_dir / filename
+        doc = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
+        label = f"e2e/config/{filename}"
+        failures.extend(validate_doc_against_schema(label, doc, schema_name, schemas, registry))
+        if filename == "server.yaml" and isinstance(doc, dict):
+            failures.extend(check_server_topology(label, doc))
+    runner_path = e2e_cfg_dir / "plugin-runner.yaml"
+    failures.extend(
+        validate_plugin_runner_config(
+            "e2e/config/plugin-runner.yaml",
+            yaml.safe_load(runner_path.read_text(encoding="utf-8")),
+        )
+    )
+    return failures
+
+
 def main() -> int:
     schemas, registry = load_schemas()
     failures: list[str] = []
     failures.extend(validate_compose_stacks(schemas, registry))
+    failures.extend(validate_e2e_configs(schemas, registry))
     failures.extend(validate_kubernetes_manifests(schemas, registry))
     failures.extend(validate_helm_and_bom())
 

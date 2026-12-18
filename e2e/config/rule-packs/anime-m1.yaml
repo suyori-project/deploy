@@ -1,0 +1,13 @@
+pack_id: anime_e2e_direct
+name: "Anime Direct-Play Rules"
+revision: "1.0.0"
+domain: anime
+rules:
+  - signal_key: browser_direct_play
+    tier: preferred
+    score_delta_hint: 200
+    badges:
+      - "Direct Play"
+    required_attributes:
+      container: "mp4"
+      video_codec: "h264"

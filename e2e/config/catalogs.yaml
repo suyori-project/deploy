@@ -1,0 +1,18 @@
+apiVersion: suyori.io/v1
+kind: CatalogBundle
+
+catalogs:
+  - id: anime_trending
+    title: "Trending Anime"
+    domain: anime
+    cache_ttl_seconds: 60
+    stale_while_revalidate_seconds: 600
+    source:
+      type: plugin_catalog
+      plugin_id: metadata_anilist
+      remote_catalog_id: trending
+  - id: local_anime_canonical
+    title: "Local Canonical Anime"
+    domain: anime
+    source:
+      type: local_canonical

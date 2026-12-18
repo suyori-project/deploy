@@ -34,17 +34,12 @@ infrastructure:
 
 plugins:
   - id: identity_oidc
-    endpoint: "http://plugin-runner:50051"
+    endpoint: "http://plugin-runner:50051/plugins/identity_oidc"
     categories: [identity]
     timeout_ms: 5000
-    secret_files:
-      client_secret: "file:///run/secrets/oidc_client_secret"
-    config:
-      issuer_url: "https://id.example.org"
-      client_id: "suyori"
 
   - id: library_anilist
-    endpoint: "http://plugin-runner:50051"
+    endpoint: "http://plugin-runner:50051/plugins/library_anilist"
     categories: [library]
     timeout_ms: 8000
     circuit_breaker:
@@ -52,30 +47,33 @@ plugins:
       cooldown_seconds: 60
 
   - id: metadata_anilist
-    endpoint: "http://plugin-runner:50051"
+    endpoint: "http://plugin-runner:50051/plugins/metadata_anilist"
     categories: [metadata, catalog, recommendation]
     timeout_ms: 8000
 
   - id: metadata_anidb
-    endpoint: "http://plugin-runner:50051"
-    categories: [metadata, release_intelligence]
+    endpoint: "http://plugin-runner:50051/plugins/metadata_anidb"
+    categories: [metadata]
     timeout_ms: 10000
     max_concurrency: 2
 
   - id: mapping_ids
-    endpoint: "http://plugin-runner:50051"
+    endpoint: "http://plugin-runner:50051/plugins/mapping_ids"
     categories: [mapping]
     timeout_ms: 3000
 
-  - id: indexer_prowlarr
-    endpoint: "http://plugin-runner:50051"
-    categories: [indexer]
-    timeout_ms: 12000
-    secret_files:
-      api_key: "file:///run/secrets/prowlarr_api_key"
+  - id: intel_rules
+    endpoint: "http://plugin-runner:50051/plugins/intel_rules"
+    categories: [release_intelligence]
+    timeout_ms: 3000
+
+  - id: source_http
+    endpoint: "http://plugin-runner:50051/plugins/source_http"
+    categories: [source]
+    timeout_ms: 5000
 
   - id: storage_local
-    endpoint: "http://plugin-runner:50051"
+    endpoint: "http://plugin-runner:50051/plugins/storage_local"
     categories: [storage]
     timeout_ms: 5000
 

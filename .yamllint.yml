@@ -3,6 +3,8 @@ extends: default
 
 ignore: |
   charts/*/templates/
+  e2e/.runtime/
+  e2e/tests/node_modules/
   .git/
 
 rules:

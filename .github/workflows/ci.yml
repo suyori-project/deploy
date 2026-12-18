@@ -30,5 +30,53 @@ jobs:
       - name: Verify release BOM compatibility and image alignment
         run: python3 scripts/verify_bom.py
 
+  e2e:
+    name: End-to-End Multi-Container Verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout deploy (current PR/branch)
+        uses: actions/checkout@v4
+        with:
+          path: e2e-repos/deploy
+
+      - name: Checkout core (main)
+        uses: actions/checkout@v4
+        with:
+          repository: suyori-project/core
+          path: e2e-repos/core
+
+      - name: Checkout plugin-runner (main)
+        uses: actions/checkout@v4
+        with:
+          repository: suyori-project/plugin-runner
+          path: e2e-repos/plugin-runner
+
+      - name: Checkout client-web (main)
+        uses: actions/checkout@v4
+        with:
+          repository: suyori-project/client-web
+          path: e2e-repos/client-web
+
+      - name: Checkout ops-ui (main)
+        uses: actions/checkout@v4
+        with:
+          repository: suyori-project/ops-ui
+          path: e2e-repos/ops-ui
+
+      - name: Ensure ffmpeg is installed for sample WebM generation
+        run: |
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
+
+      - name: Run full Milestone 1 multi-container Playwright suite
+        env:
+          E2E_REPOS_DIR: ${{ github.workspace }}/e2e-repos
+        run: ./e2e-repos/deploy/e2e/run.sh
+
   hygiene:
     uses: suyori-project/.github/.github/workflows/reusable-public-hygiene.yml@main

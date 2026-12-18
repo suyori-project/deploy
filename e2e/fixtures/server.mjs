@@ -1,0 +1,55 @@
+import http from "node:http";
+import { createAniListFixture } from "./anilist.mjs";
+import { createOidcProvider } from "./oidc.mjs";
+
+const PORT = Number(process.env.PORT || "4000");
+const ISSUER_URL = process.env.OIDC_ISSUER_URL || `http://e2e-fixtures:${PORT}`;
+const CLIENT_ID = process.env.OIDC_CLIENT_ID || "suyori-e2e";
+const CLIENT_SECRET = process.env.OIDC_CLIENT_SECRET || "suyori-e2e-oidc-secret";
+
+const oidc = createOidcProvider({
+  issuerUrl: ISSUER_URL,
+  clientId: CLIENT_ID,
+  clientSecret: CLIENT_SECRET,
+});
+const anilist = createAniListFixture();
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    req.on("data", (c) => chunks.push(c));
+    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+    req.on("error", reject);
+  });
+}
+
+const server = http.createServer(async (req, res) => {
+  try {
+    const url = new URL(req.url || "/", `http://${req.headers.host || `localhost:${PORT}`}`);
+    if (req.method === "GET" && url.pathname === "/healthz") {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ ok: true }));
+      return;
+    }
+    const rawBody = await readBody(req);
+    if (oidc.handle(req, res, url, rawBody)) return;
+    if (anilist.handle(req, res, url, rawBody)) return;
+    res.writeHead(404, { "Content-Type": "text/plain" });
+    res.end(`not found: ${req.method} ${url.pathname}`);
+  } catch (err) {
+    console.error("fixture server error:", err);
+    res.writeHead(500, { "Content-Type": "text/plain" });
+    res.end(String(err));
+  }
+});
+
+server.listen(PORT, "0.0.0.0", () => {
+  console.log(`Suyori E2E fixtures listening on 0.0.0.0:${PORT} (issuer=${ISSUER_URL})`);
+});
+
+for (const signal of ["SIGTERM", "SIGINT"]) {
+  process.on(signal, () => {
+    server.close(() => process.exit(0));
+    setTimeout(() => process.exit(0), 1000).unref();
+  });
+}

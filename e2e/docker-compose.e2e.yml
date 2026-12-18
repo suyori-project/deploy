@@ -1,0 +1,115 @@
+name: suyori-m1-e2e
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    command:
+      - /bin/sh
+      - -c
+      - >-
+        cp /etc/postgres-tls/server.key /tmp/server.key &&
+        chmod 0600 /tmp/server.key &&
+        chown postgres:postgres /tmp/server.key &&
+        exec docker-entrypoint.sh postgres
+        -c ssl=on
+        -c ssl_cert_file=/etc/postgres-tls/server.crt
+        -c ssl_key_file=/tmp/server.key
+    environment:
+      POSTGRES_DB: suyori
+      POSTGRES_USER: suyori
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    volumes:
+      - ./.runtime/secrets/postgres_password:/run/secrets/postgres_password:ro
+      - ./.runtime/tls:/etc/postgres-tls:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U suyori -d suyori"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+    networks:
+      - e2e
+
+  e2e-fixtures:
+    build:
+      context: ./fixtures
+    environment:
+      PORT: "4000"
+      OIDC_ISSUER_URL: "http://e2e-fixtures:4000"
+      OIDC_CLIENT_ID: "suyori-e2e"
+      OIDC_CLIENT_SECRET: "suyori-e2e-oidc-secret"
+    networks:
+      - e2e
+
+  plugin-runner:
+    build:
+      context: ${E2E_REPOS_DIR:-../..}/plugin-runner
+    depends_on:
+      - e2e-fixtures
+    environment:
+      SUYORI_RUNNER_CONFIG: "/etc/suyori/plugin-runner.yaml"
+      RUST_LOG: "info"
+    volumes:
+      - ./config:/etc/suyori:ro
+      - ./.runtime/media:/media:ro
+      - ./.runtime/secrets:/run/secrets:ro
+    networks:
+      - e2e
+
+  core:
+    build:
+      context: ${E2E_REPOS_DIR:-../..}/core
+    command: ["--config", "/etc/suyori/server.yaml"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      plugin-runner:
+        condition: service_started
+    environment:
+      RUST_LOG: "info"
+    volumes:
+      - ./config:/etc/suyori:ro
+      - ./.runtime/secrets:/run/secrets:ro
+    networks:
+      - e2e
+
+  client-web:
+    build:
+      context: ${E2E_REPOS_DIR:-../..}/client-web
+    depends_on:
+      - core
+      - plugin-runner
+    environment:
+      SUYORI_CORE_UPSTREAM: "core:8080"
+      SUYORI_PLUGIN_RUNNER_UPSTREAM: "plugin-runner:50051"
+    networks:
+      - e2e
+
+  ops-ui:
+    build:
+      context: ${E2E_REPOS_DIR:-../..}/ops-ui
+    depends_on:
+      - core
+    environment:
+      SUYORI_OPS_UPSTREAM: "core:9090"
+    networks:
+      - e2e
+
+  playwright:
+    build:
+      context: ./tests
+    profiles: ["test"]
+    depends_on:
+      - client-web
+      - ops-ui
+    environment:
+      E2E_WEB_URL: "http://client-web:8080"
+      E2E_OPS_URL: "http://ops-ui:8090"
+      E2E_FIXTURES_URL: "http://e2e-fixtures:4000"
+      E2E_STATE_DIR: "/e2e-state"
+    volumes:
+      - ./.runtime/state:/e2e-state
+    networks:
+      - e2e
+
+networks:
+  e2e:

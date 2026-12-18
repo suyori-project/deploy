@@ -30,10 +30,21 @@ spec:
       containers:
         - name: ops-ui
           image: ghcr.io/suyori-project/ops-ui:0.1.0
+          env:
+            - name: SUYORI_OPS_UPSTREAM
+              value: "suyori-core-ops.suyori.svc.cluster.local:9090"
           ports:
             - name: ops-http
               containerPort: 8090
               protocol: TCP
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: ops-http
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: ops-http
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: false

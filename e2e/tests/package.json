@@ -1,0 +1,12 @@
+{
+  "name": "suyori-e2e-tests",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:phase1": "playwright test phase1.spec.ts",
+    "test:phase2": "playwright test phase2.spec.ts"
+  },
+  "dependencies": {
+    "@playwright/test": "1.52.0"
+  }
+}

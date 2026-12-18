@@ -1,0 +1,22 @@
+apiVersion: suyori.io/v1
+kind: ShelfBundle
+
+policy:
+  allow_profile_overrides: true
+  locked_shelf_ids: [home_my_library]
+
+layouts:
+  - placement: home
+    shelves:
+      - id: home_my_library
+        title: "My Anime Library"
+        source:
+          smart_view_ref: my_anime_library
+        max_items: 25
+        empty_behavior: show_empty
+      - id: home_continue_watching
+        title: "Continue Watching"
+        source:
+          smart_view_ref: continue_watching
+        max_items: 20
+        empty_behavior: hide
