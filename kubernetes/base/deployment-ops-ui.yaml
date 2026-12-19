@@ -25,11 +25,12 @@ spec:
         runAsNonRoot: true
         runAsUser: 101
         runAsGroup: 101
+        fsGroup: 101
         seccompProfile:
           type: RuntimeDefault
       containers:
         - name: ops-ui
-          image: ghcr.io/suyori-project/ops-ui:0.1.0
+          image: ghcr.io/suyori-project/ops-ui@sha256:46deaedbb71d30211677598690b37a0ba4dd68c092ab355588a41a9190ba262d
           env:
             - name: SUYORI_OPS_UPSTREAM
               value: "suyori-core-ops.suyori.svc.cluster.local:9090"
@@ -47,7 +48,7 @@ spec:
               port: ops-http
           securityContext:
             allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: false
+            readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
           resources:
@@ -57,3 +58,21 @@ spec:
             limits:
               cpu: 200m
               memory: 128Mi
+          volumeMounts:
+            - name: nginx-config
+              mountPath: /etc/nginx/conf.d
+            - name: nginx-cache
+              mountPath: /var/cache/nginx
+            - name: runtime
+              mountPath: /var/run
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: nginx-config
+          emptyDir: {}
+        - name: nginx-cache
+          emptyDir: {}
+        - name: runtime
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}

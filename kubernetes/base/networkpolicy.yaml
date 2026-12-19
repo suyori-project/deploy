@@ -38,3 +38,25 @@ spec:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: monitoring
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: suyori-ops-ui-isolation
+  namespace: suyori
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: ops-ui
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: monitoring
+        - namespaceSelector:
+            matchLabels:
+              suyori.io/ops-gateway: "true"
+      ports:
+        - protocol: TCP
+          port: 8090

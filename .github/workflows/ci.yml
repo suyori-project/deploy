@@ -27,8 +27,18 @@ jobs:
       - name: Validate schemas, HA topologies, and manifests
         run: python3 scripts/validate_deploy.py
 
+      - name: Validate the rendered Suyori configuration
+        shell: bash
+        run: |
+          helm lint charts/suyori
+          helm template verify charts/suyori | python3 scripts/validate_rendered.py
+          kubectl kustomize kubernetes/base | python3 scripts/validate_rendered.py
+          kubectl kustomize kubernetes/overlays/ha-full | python3 scripts/validate_rendered.py
+
       - name: Verify release BOM compatibility and image alignment
-        run: python3 scripts/verify_bom.py
+        run: |
+          python3 scripts/verify_bom.py
+          python3 -m unittest discover -s scripts/tests -v
 
   e2e:
     name: End-to-End Multi-Container Verification
@@ -37,46 +47,15 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Checkout deploy (current PR/branch)
-        uses: actions/checkout@v4
-        with:
-          path: e2e-repos/deploy
+      - uses: actions/checkout@v4
 
-      - name: Checkout core (main)
-        uses: actions/checkout@v4
-        with:
-          repository: suyori-project/core
-          path: e2e-repos/core
-
-      - name: Checkout plugin-runner (main)
-        uses: actions/checkout@v4
-        with:
-          repository: suyori-project/plugin-runner
-          path: e2e-repos/plugin-runner
-
-      - name: Checkout client-web (main)
-        uses: actions/checkout@v4
-        with:
-          repository: suyori-project/client-web
-          path: e2e-repos/client-web
-
-      - name: Checkout ops-ui (main)
-        uses: actions/checkout@v4
-        with:
-          repository: suyori-project/ops-ui
-          path: e2e-repos/ops-ui
-
-      - name: Ensure ffmpeg is installed for sample WebM generation
+      - name: Install media fixture dependencies
         run: |
-          if ! command -v ffmpeg >/dev/null 2>&1; then
-            sudo apt-get update
-            sudo apt-get install -y --no-install-recommends ffmpeg
-          fi
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg fontconfig fonts-dejavu-core
 
-      - name: Run full Milestone 1 multi-container Playwright suite
-        env:
-          E2E_REPOS_DIR: ${{ github.workspace }}/e2e-repos
-        run: ./e2e-repos/deploy/e2e/run.sh
+      - name: Run Chromium and Firefox against the pinned images
+        run: ./e2e/run.sh
 
   hygiene:
     uses: suyori-project/.github/.github/workflows/reusable-public-hygiene.yml@main

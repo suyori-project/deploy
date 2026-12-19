@@ -15,6 +15,7 @@ data:
       ops_listen: "0.0.0.0:9090"
       ha_mode: true
       hot_reload: true
+      cors_allowed_origins: ["https://suyori.example.org"]
     database:
       postgres:
         dsn_file: "file:///run/secrets/suyori/postgres-dsn"
@@ -59,6 +60,10 @@ data:
         endpoint: "http://suyori-plugin-runner.suyori.svc.cluster.local:50051/plugins/mapping_ids"
         categories: [mapping]
         timeout_ms: 3000
+      - id: enrichment_aniskip
+        endpoint: "http://suyori-plugin-runner.suyori.svc.cluster.local:50051/plugins/enrichment_aniskip"
+        categories: [playback_enrichment]
+        timeout_ms: 5000
       - id: intel_rules
         endpoint: "http://suyori-plugin-runner.suyori.svc.cluster.local:50051/plugins/intel_rules"
         categories: [release_intelligence]
@@ -217,8 +222,18 @@ data:
         id: metadata_anilist
       - kind: metadata_anidb
         id: metadata_anidb
+        config:
+          client_name: "suyorimeta"
+          client_version: 1
       - kind: mapping_ids
         id: mapping_ids
+        config:
+          dataset_urls:
+            - https://raw.githubusercontent.com/Fribb/anime-lists/e16607d1ebd757222d8368ff7b91bbfb4c03945a/anime-list-full.json
+          cache_dir: "/var/cache/suyori/mappings"
+          refresh_interval_secs: 86400
+      - kind: enrichment_aniskip
+        id: enrichment_aniskip
       - kind: intel_rules
         id: intel_rules
       - kind: source_http

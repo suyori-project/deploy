@@ -25,14 +25,17 @@ spec:
         runAsNonRoot: true
         runAsUser: 101
         runAsGroup: 101
+        fsGroup: 101
         seccompProfile:
           type: RuntimeDefault
       containers:
         - name: client-web
-          image: ghcr.io/suyori-project/client-web:0.1.0
+          image: ghcr.io/suyori-project/client-web@sha256:6d2c0b0994bf5b2e892034d4e1eaa687d5376e9d3ab424f683e4fd6ba38485f5
           env:
+            - name: SUYORI_WORKER_UPSTREAM
+              value: "suyori-worker-ffmpeg.suyori.svc.cluster.local:8081"
             - name: SUYORI_CORE_UPSTREAM
-              value: "suyori-core.suyori.svc.cluster.local:8080"
+              value: "suyori-core-public.suyori.svc.cluster.local:8080"
             - name: SUYORI_PLUGIN_RUNNER_UPSTREAM
               value: "suyori-plugin-runner.suyori.svc.cluster.local:50051"
           ports:
@@ -49,7 +52,7 @@ spec:
               port: http
           securityContext:
             allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: false
+            readOnlyRootFilesystem: true
             capabilities:
               drop: ["ALL"]
           resources:
@@ -59,3 +62,21 @@ spec:
             limits:
               cpu: 200m
               memory: 128Mi
+          volumeMounts:
+            - name: nginx-config
+              mountPath: /etc/nginx/conf.d
+            - name: nginx-cache
+              mountPath: /var/cache/nginx
+            - name: runtime
+              mountPath: /var/run
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: nginx-config
+          emptyDir: {}
+        - name: nginx-cache
+          emptyDir: {}
+        - name: runtime
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}

@@ -1,0 +1,68 @@
+#!/usr/bin/env python3
+"""Verify the release manifests and their public provenance against the BOM."""
+
+import hashlib
+import json
+import subprocess
+import tempfile
+from pathlib import Path
+
+import yaml
+from verify_bom import BOM_PATH, verify_bom
+
+SIGNER = "suyori-project/.github/.github/workflows/reusable-oci-image.yml"
+
+
+def verify_image(entry: dict[str, str], directory: Path) -> None:
+    name, revision, image = entry["name"], entry["commit"], entry["image"]
+    repo, expected = image.split("@")
+    manifest = subprocess.check_output(
+        ["skopeo", "inspect", "--raw", f"docker://{image}"]
+    )
+    if "sha256:" + hashlib.sha256(manifest).hexdigest() != expected:
+        raise ValueError(f"{name} manifest digest mismatch")
+    if not any(
+        m.get("platform", {}).get("os") == "linux"
+        and m["platform"].get("architecture") == "amd64"
+        for m in json.loads(manifest).get("manifests", [])
+    ):
+        raise ValueError(f"{name} manifest lacks a linux/amd64 image")
+    subject = directory / "manifest.json"
+    subject.write_bytes(manifest)
+    evidence = subprocess.check_output(
+        [
+            "gh",
+            "attestation",
+            "verify",
+            str(subject),
+            "--repo",
+            f"suyori-project/{name}",
+            "--signer-workflow",
+            SIGNER,
+            "--source-digest",
+            revision,
+            "--source-ref",
+            "refs/heads/main",
+            "--format",
+            "json",
+        ]
+    )
+    if not any(
+        item["name"] == repo
+        and item["digest"].get("sha256") == expected.removeprefix("sha256:")
+        for proof in json.loads(evidence)
+        for item in proof["verificationResult"]["statement"]["subject"]
+    ):
+        raise ValueError(f"{name} has no matching attested subject")
+    print(f"[attested] {name} {revision[:12]} {expected}")
+
+
+if __name__ == "__main__":
+    errors = verify_bom()
+    if errors:
+        raise SystemExit("\n".join(errors))
+    entries = yaml.safe_load(BOM_PATH.read_text(encoding="utf-8"))["components"]
+    with tempfile.TemporaryDirectory() as folder:
+        for component in entries:
+            if "image" in component:
+                verify_image(component, Path(folder))

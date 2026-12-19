@@ -25,11 +25,12 @@ spec:
         runAsNonRoot: true
         runAsUser: 65532
         runAsGroup: 65532
+        fsGroup: 65532
         seccompProfile:
           type: RuntimeDefault
       containers:
         - name: plugin-runner
-          image: ghcr.io/suyori-project/plugin-runner:0.1.0
+          image: ghcr.io/suyori-project/plugin-runner@sha256:7c02b5ba8b8fa7d40a5f0540629bc3bffcdbd7975ec72330a269b7411e5c4f78
           env:
             - name: SUYORI_LISTEN_ADDR
               value: "0.0.0.0:50051"
@@ -64,6 +65,11 @@ spec:
               cpu: 500m
               memory: 256Mi
           volumeMounts:
+            - name: mapping-cache
+              mountPath: /var/cache/suyori
+            - name: media
+              mountPath: /media
+              readOnly: true
             - name: config
               mountPath: /etc/suyori
               readOnly: true
@@ -71,6 +77,12 @@ spec:
               mountPath: /run/secrets/suyori
               readOnly: true
       volumes:
+        - name: mapping-cache
+          emptyDir:
+            sizeLimit: 96Mi
+        - name: media
+          # Replace with a read-only media volume to serve local files.
+          emptyDir: {}
         - name: config
           configMap:
             name: suyori-core-config

@@ -1,0 +1,171 @@
+import {
+  expect,
+  type Locator,
+  type APIRequestContext,
+  type Page,
+} from "@playwright/test";
+
+export async function waitForVideo(page: Page) {
+  const video = page.getByTestId("player-video");
+  await expect(video).toBeVisible();
+  await expect
+    .poll(() =>
+      video.evaluate(
+        (el: HTMLVideoElement) =>
+          el.readyState >= 2 &&
+          el.videoHeight > 0 &&
+          el.videoWidth > 0 &&
+          !el.error &&
+          Number(getComputedStyle(el).opacity) > 0.95,
+      ),
+    )
+    .toBe(true);
+  return video;
+}
+
+export async function seek(video: Locator, seconds: number) {
+  await video.evaluate((el: HTMLVideoElement, time) => {
+    el.pause();
+    el.muted = true;
+    el.currentTime = time;
+  }, seconds);
+  await expect
+    .poll(() =>
+      video.evaluate(
+        (el: HTMLVideoElement, time) =>
+          !el.seeking &&
+          Math.abs(el.currentTime - time) < 0.2 &&
+          el.readyState >= 2,
+        seconds,
+      ),
+    )
+    .toBe(true);
+}
+
+export async function frames(video: Locator) {
+  const uniqueFrames = await video.evaluate(async (el: HTMLVideoElement) => {
+    el.muted = true;
+    const canvas = document.createElement("canvas");
+    canvas.width = 48;
+    canvas.height = 27;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+    const hashes = new Set<number>();
+    const started = el.currentTime;
+    const deadline = performance.now() + 5000;
+    await el.play();
+    while (el.currentTime - started < 0.65 && performance.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 75));
+      ctx.drawImage(el, 0, 0, canvas.width, canvas.height);
+      const rgb = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+      let hash = 0;
+      let bright = 0;
+      for (let i = 0; i < rgb.length; i += 4) {
+        if (rgb[i] + rgb[i + 1] + rgb[i + 2] > 220) bright++;
+        hash =
+          ((hash * 31) ^ rgb[i] ^ (rgb[i + 1] << 8) ^ (rgb[i + 2] << 16)) | 0;
+      }
+      if (bright > 150) hashes.add(hash);
+    }
+    el.pause();
+    return el.currentTime - started >= 0.5 ? hashes.size : 0;
+  });
+  expect(uniqueFrames).toBeGreaterThanOrEqual(3);
+}
+
+export async function chooseCaption(page: Page, format: RegExp) {
+  const chooser = page.getByTestId("subtitle-select");
+  const option = chooser.locator("option").filter({ hasText: format }).first();
+  await expect(option).toBeAttached();
+  const value = await option.getAttribute("value");
+  if (!value) throw new Error("Subtitle option was missing its track ID");
+  await chooser.selectOption(value);
+}
+
+export async function styledSubtitles(page: Page, video: Locator) {
+  await chooseCaption(page, /ASS/i);
+  await seek(video, 2);
+  const overlay = page.getByTestId("ass-overlay");
+  await expect(overlay).toBeVisible();
+  await expect
+    .poll(() =>
+      overlay.evaluate((layer: HTMLCanvasElement) => {
+        const rect = layer.getBoundingClientRect();
+        const player = document.querySelector("video")!.getBoundingClientRect();
+        if (
+          rect.width < 100 ||
+          rect.height < 50 ||
+          Math.min(rect.right, player.right) -
+            Math.max(rect.left, player.left) <
+            player.width * 0.75
+        )
+          return 0;
+        const canvas = document.createElement("canvas");
+        canvas.width = layer.width;
+        canvas.height = layer.height;
+        const ctx = canvas.getContext("2d")!;
+        ctx.drawImage(layer, 0, 0);
+        const rgba = ctx.getImageData(0, 0, canvas.width, canvas.height).data;
+        let magenta = 0;
+        for (let i = 0; i < rgba.length; i += 4) {
+          if (
+            rgba[i] > 180 &&
+            rgba[i + 1] < 90 &&
+            rgba[i + 2] > 180 &&
+            rgba[i + 3] > 100
+          )
+            magenta++;
+        }
+        return magenta;
+      }),
+    )
+    .toBeGreaterThan(100);
+  const skip = page.getByTestId("skip-segment");
+  await expect(skip).toHaveText("Skip Intro");
+  await skip.click();
+  await expect
+    .poll(() => video.evaluate((el: HTMLVideoElement) => el.currentTime))
+    .toBeCloseTo(5, 1);
+  await expect(skip).toBeHidden();
+  await page.getByTestId("subtitle-select").selectOption("");
+  await expect(overlay).toHaveCount(0);
+}
+
+export function watchErrors(page: Page) {
+  const errors: string[] = [];
+  page.on("pageerror", () => errors.push("uncaught exception"));
+  page.on("console", (msg) => {
+    if (msg.type() === "error") errors.push("console error");
+  });
+  return errors;
+}
+
+export async function clearLibraryFields(page: Page) {
+  const notes = page.getByTestId("library-notes-input");
+  const score = page.getByTestId("library-score-input");
+  async function save(note: string, value: string) {
+    await notes.fill(note);
+    await score.fill(value);
+    const pending = page.waitForResponse((res) =>
+      res.url().endsWith("/UpdateLibraryEntry"),
+    );
+    await page.getByTestId("library-save-button").click();
+    const response = await pending;
+    expect(response.status()).toBe(200);
+    return (await response.json()).entry;
+  }
+  const written = await save("Revisit this chapter", "40");
+  expect(written.notes).toBe("Revisit this chapter");
+  expect(written.scoreNormalized).toBe(40);
+  const cleared = await save("", "");
+  expect(cleared.notes || "").toBe("");
+  expect(cleared.scoreNormalized).toBeUndefined();
+}
+
+export async function sessions(request: APIRequestContext) {
+  const result = await request.post(
+    "http://worker-ffmpeg:8081/suyori.plugin.v1.PlaybackTransformPluginService/GetTransformCapabilities",
+    { data: {} },
+  );
+  expect(result.status()).toBe(200);
+  return Number((await result.json()).capabilities.activeSessions || 0);
+}

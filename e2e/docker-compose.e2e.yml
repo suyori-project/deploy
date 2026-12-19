@@ -1,4 +1,4 @@
-name: suyori-m1-e2e
+name: suyori-e2e
 
 services:
   postgres:
@@ -19,8 +19,8 @@ services:
       POSTGRES_USER: suyori
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
     volumes:
-      - ./.runtime/secrets/postgres_password:/run/secrets/postgres_password:ro
-      - ./.runtime/tls:/etc/postgres-tls:ro
+      - ${E2E_RUNTIME_DIR:?}/secrets/postgres_password:/run/secrets/postgres_password:ro
+      - ${E2E_RUNTIME_DIR:?}/tls:/etc/postgres-tls:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U suyori -d suyori"]
       interval: 2s
@@ -36,13 +36,17 @@ services:
       PORT: "4000"
       OIDC_ISSUER_URL: "http://e2e-fixtures:4000"
       OIDC_CLIENT_ID: "suyori-e2e"
-      OIDC_CLIENT_SECRET: "suyori-e2e-oidc-secret"
+    volumes:
+      - ${E2E_RUNTIME_DIR:?}/secrets/anilist_client_secret:/run/secrets/anilist_client_secret:ro
+      - ${E2E_RUNTIME_DIR:?}/secrets/oidc_client_secret:/run/secrets/oidc_client_secret:ro
+      - ${E2E_RUNTIME_DIR:?}/secrets/subtitle_key:/run/secrets/subtitle_key:ro
+      - ${E2E_RUNTIME_DIR:?}/secrets/subtitle_user:/run/secrets/subtitle_user:ro
+      - ${E2E_RUNTIME_DIR:?}/secrets/subtitle_password:/run/secrets/subtitle_password:ro
     networks:
       - e2e
 
   plugin-runner:
-    build:
-      context: ${E2E_REPOS_DIR:-../..}/plugin-runner
+    image: ghcr.io/suyori-project/plugin-runner@sha256:7c02b5ba8b8fa7d40a5f0540629bc3bffcdbd7975ec72330a269b7411e5c4f78
     depends_on:
       - e2e-fixtures
     environment:
@@ -50,14 +54,31 @@ services:
       RUST_LOG: "info"
     volumes:
       - ./config:/etc/suyori:ro
-      - ./.runtime/media:/media:ro
-      - ./.runtime/secrets:/run/secrets:ro
+      - ${E2E_RUNTIME_DIR:?}/media:/media:ro
+      - ${E2E_RUNTIME_DIR:?}/secrets/anilist_client_secret:/run/secrets/anilist_client_secret:ro
+      - ${E2E_RUNTIME_DIR:?}/secrets/oidc_client_secret:/run/secrets/oidc_client_secret:ro
+      - ${E2E_RUNTIME_DIR:?}/secrets/subtitle_key:/run/secrets/subtitle_key:ro
+      - ${E2E_RUNTIME_DIR:?}/secrets/subtitle_user:/run/secrets/subtitle_user:ro
+      - ${E2E_RUNTIME_DIR:?}/secrets/subtitle_password:/run/secrets/subtitle_password:ro
+      - ${E2E_RUNTIME_DIR:?}/secrets/storage_signing_key:/run/secrets/storage_signing_key:ro
     networks:
       - e2e
 
-  core:
-    build:
-      context: ${E2E_REPOS_DIR:-../..}/core
+  worker-ffmpeg:
+    image: ghcr.io/suyori-project/worker-ffmpeg@sha256:592db43579d73785a0d9d1e0db641c5bd0ca39cb7ce3a3ca420c7a99cd88d71c
+    environment:
+      SUYORI_WORKER_PUBLIC_BASE_URL: "http://client-web:8080"
+      SUYORI_WORKER_ALLOWED_ORIGINS: "http://client-web:8080"
+      SUYORI_WORKER_MAX_OUTPUT_BYTES: "16777216"
+      SUYORI_WORKER_WORK_DIR: "/scratch/jobs"
+      SUYORI_WORKER_HW_ACCEL: "none"
+    tmpfs:
+      - /scratch:rw,size=96m,mode=1777
+    networks:
+      - e2e
+
+  core: &core
+    image: ghcr.io/suyori-project/core@sha256:657062b692ddc7d6d038f8c612d88ad22709aa08b6c12fc327d89b62b81982c0
     command: ["--config", "/etc/suyori/server.yaml"]
     depends_on:
       postgres:
@@ -68,25 +89,40 @@ services:
       RUST_LOG: "info"
     volumes:
       - ./config:/etc/suyori:ro
-      - ./.runtime/secrets:/run/secrets:ro
+      - ${E2E_RUNTIME_DIR:?}/secrets/postgres_dsn:/run/secrets/postgres_dsn:ro
+      - ${E2E_RUNTIME_DIR:?}/secrets/token_kek:/run/secrets/token_kek:ro
+      - ${E2E_RUNTIME_DIR:?}/secrets/session_signing_key:/run/secrets/session_signing_key:ro
+      - ${E2E_RUNTIME_DIR:?}/secrets/ca.crt:/run/secrets/ca.crt:ro
     networks:
       - e2e
 
-  client-web:
-    build:
-      context: ${E2E_REPOS_DIR:-../..}/client-web
+  core-peer:
+    <<: *core
+
+  client-web: &web
+    image: ghcr.io/suyori-project/client-web@sha256:6d2c0b0994bf5b2e892034d4e1eaa687d5376e9d3ab424f683e4fd6ba38485f5
     depends_on:
       - core
       - plugin-runner
     environment:
+      SUYORI_WORKER_UPSTREAM: "worker-ffmpeg:8081"
       SUYORI_CORE_UPSTREAM: "core:8080"
       SUYORI_PLUGIN_RUNNER_UPSTREAM: "plugin-runner:50051"
     networks:
       - e2e
 
+  client-peer:
+    <<: *web
+    depends_on:
+      - core-peer
+      - plugin-runner
+    environment:
+      SUYORI_CORE_UPSTREAM: "core-peer:8080"
+      SUYORI_PLUGIN_RUNNER_UPSTREAM: "plugin-runner:50051"
+      SUYORI_WORKER_UPSTREAM: "worker-ffmpeg:8081"
+
   ops-ui:
-    build:
-      context: ${E2E_REPOS_DIR:-../..}/ops-ui
+    image: ghcr.io/suyori-project/ops-ui@sha256:46deaedbb71d30211677598690b37a0ba4dd68c092ab355588a41a9190ba262d
     depends_on:
       - core
     environment:
@@ -102,12 +138,14 @@ services:
       - client-web
       - ops-ui
     environment:
+      E2E_BROWSER: ${E2E_BROWSER:-chromium}
+      E2E_PEER_URL: "http://client-peer:8080"
       E2E_WEB_URL: "http://client-web:8080"
       E2E_OPS_URL: "http://ops-ui:8090"
       E2E_FIXTURES_URL: "http://e2e-fixtures:4000"
       E2E_STATE_DIR: "/e2e-state"
     volumes:
-      - ./.runtime/state:/e2e-state
+      - ${E2E_RUNTIME_DIR:?}/state:/e2e-state
     networks:
       - e2e
 

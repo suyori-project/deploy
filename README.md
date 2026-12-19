@@ -1,33 +1,64 @@
-# Suyori Deploy
+# Suyori deployments
 
-Declarative deployment stacks, Kubernetes manifests, Helm chart, end-to-end integration harness, and release compatibility matrix for [Suyori](https://github.com/suyori-project), licensed under `Apache-2.0`.
+Choose a [Compose stack](#compose), a [Kustomize base or Helm chart](#kubernetes), or the [isolated browser tests](#verification).
+The [bill of materials](./bom/v1.yaml) records the source revisions, licenses and published image digests used by these examples.
+These are development snapshots. See the [integration checks](https://github.com/suyori-project/deploy/issues/4) and [operator documentation](https://github.com/suyori-project/docs) for coverage and configuration.
 
-All configurations in this repository are validated in CI against the v1 Draft 2020-12 JSON Schemas from [`suyori-project/contracts`](https://github.com/suyori-project/contracts) and tested against live multi-container deployments.
+## Compose
 
-## Contents
+- [Single node](./compose/single-node/) runs one Core with a durable PostgreSQL outbox. Its cache, presence, event bus and leases are in memory.
+- [HA with PostgreSQL](./compose/ha-postgres/) shares all five backends across two Core replicas. The web and ops proxies use the first replica. Supply a health-aware upstream for automatic failover.
 
-- [`compose/single-node/`](./compose/single-node/) — Single-instance Docker Compose stack mounting `plugin-runner.yaml` behind `/plugins/<id>`, file-mounted secrets (`/run/secrets/...`), `client-web` API/media proxying, and `ops-ui` isolated to `127.0.0.1:8090`.
-- [`compose/ha-postgres/`](./compose/ha-postgres/) — Multi-replica Docker Compose stack running two `suyori-core` instances (`ha_mode: true`) backed by PostgreSQL 17 for event distribution, caching, presence, job leases, and the durable outbox.
-- [`e2e/`](./e2e/) — Full multi-container Playwright end-to-end verification suite exercising real PostgreSQL 17, `plugin-runner`, `core`, `client-web`, `ops-ui`, RS256 OIDC PKCE login for two isolated users, bidirectional AniList sync + deletion diffing, hard `core` container restart persistence, real Chromium video + subtitle playback, and circuit-breaker fault recovery.
-- [`kubernetes/base/`](./kubernetes/base/) — Kustomize base manifests including `plugin-runner.yaml`, health/readiness probes, and `NetworkPolicy` isolation restricting the internal `OpsService` port (`9090`) to `ops-ui` and monitoring workloads.
-- [`kubernetes/overlays/ha-full/`](./kubernetes/overlays/ha-full/) — Experimental preview overlay for optional post-Milestone 1 components (`worker-ffmpeg`, `bridge-jellyfin`, `bridge-webdav`, and operator CRDs).
-- [`charts/suyori/`](./charts/suyori/) — Helm v3 chart for `suyori-core` with declarative `ConfigMap`, separated public and ops `Service` definitions, and optional ops `NetworkPolicy`.
-- [`bom/v1.yaml`](./bom/v1.yaml) — Release compatibility Bill of Materials pinning revisions, licenses, and OCI container images across public components.
-- [`schemas/v1/`](./schemas/v1/) — Vendored v1 JSON Schemas used by [`scripts/validate_deploy.py`](./scripts/validate_deploy.py).
+In the chosen directory, create `media/` and a private `secrets/` directory. Mount media read-only. Provision the following files from your secret store, readable by the containers that use them.
 
-## Validation
+| Files under `secrets/` | Purpose |
+| --- | --- |
+| `postgres-password`, `postgres-dsn` | PostgreSQL password and matching connection URI for user and database `suyori` at `postgres:5432`. Include `sslrootcert=/run/secrets/postgres_ca` in the URI query. |
+| `postgres.crt`, `postgres.key`, `postgres-ca.crt` | Server certificate with DNS SAN `postgres`, private key and trusted CA for full verification. |
+| `token-kek`, `session-signing-key`, `storage-signing-key` | Three distinct persistent keys shared by replicas. Keep them stable across restarts. |
+| `oidc-client-secret`, `anilist-client-secret` | Credentials for the registered applications. |
+
+Set the matching issuer and client IDs in `config/plugin-runner.yaml` and register the web callback URLs with your providers. Configure the browser origin in `config/server.yaml` and the storage URL base in `config/plugin-runner.yaml` together. The default web address is [localhost:3000](http://localhost:3000). Review published ports before exposing the stack to a network. Keep Ops UI on [loopback:8090](http://127.0.0.1:8090) and Core's internal ops port off the public network.
+
+```bash
+docker compose config --quiet
+docker compose up -d
+docker compose ps
+```
+
+The runner loads a [pinned Fribb mapping dataset](https://github.com/Fribb/anime-lists/tree/e16607d1ebd757222d8368ff7b91bbfb4c03945a) over HTTPS. For offline startup, mount a local dataset and set `dataset_paths` or persist an already populated `cache_dir` across container replacements. Check mapping health in Ops UI. AniSkip is enabled. To add authenticated subtitles, follow the [plugin runner configuration](https://github.com/suyori-project/plugin-runner) and mount the required credentials as files. Register each plugin at its own `/plugins/<id>` endpoint in Core.
+
+## Kubernetes
+
+The [Kustomize base](./kubernetes/base/) expects an external PostgreSQL instance and a `suyori-core-secrets` Secret matching the paths in the [ConfigMap](./kubernetes/base/configmap.yaml). Mount the CA referenced by the DSN. Replace the example hosts, issuer and application IDs, and supply a read-only media volume. The mapping cache uses ephemeral storage by default. Use a network policy provider and restrict access to the ops gateway and monitoring namespaces.
+
+The [HA preview](./kubernetes/overlays/ha-full/) adds optional workloads. Build the bridge revisions in the bill of materials and load their exact local image names on each eligible node (`imagePullPolicy: Never`). The operator example is separate. For transforms, register the worker endpoint in Core, restrict `SUYORI_WORKER_ALLOWED_ORIGINS` to trusted upstream media origins and set `SUYORI_WORKER_PUBLIC_BASE_URL` to the browser origin. Route only `/sessions/` to the worker via `SUYORI_WORKER_UPSTREAM` and disable request logging for signed media URLs. Verify playback and resource limits before enabling transforms for users.
+
+The [Helm chart](./charts/suyori/) installs Core. Supply the existing Secret, `image.digest`, `config.corsAllowedOrigins` and a separately deployed runner with the configured plugins. `config.pluginRunnerEndpoint` is a base URL. The chart appends each plugin path.
+
+## Verification
+
+The validation tools use Python 3, PyYAML, jsonschema, referencing and yamllint. The [schemas](./schemas/v1/) come from [contracts](https://github.com/suyori-project/contracts).
 
 ```bash
 yamllint .
 python3 scripts/validate_deploy.py
 python3 scripts/verify_bom.py
-
-# Run full multi-container Playwright suite locally (requires sibling repo checkouts & Docker/Podman)
-./e2e/run.sh
+python3 -m unittest discover -s scripts/tests -v
+helm lint charts/suyori
+helm template verify charts/suyori | python3 scripts/validate_rendered.py
+kubectl kustomize kubernetes/base | python3 scripts/validate_rendered.py
+kubectl kustomize kubernetes/overlays/ha-full | python3 scripts/validate_rendered.py
 ```
 
-## Documentation & Contracts
+Use `python3 scripts/verify_bom.py --check-remote` for GitHub commit lookups and `python3 scripts/verify_images.py` with Skopeo and the GitHub CLI for manifest digest, platform and build provenance checks. Rendering validates configuration. Check cluster readiness, network isolation and persistent storage separately.
 
-- Operator setup and configuration guides: [`suyori-project/docs`](https://github.com/suyori-project/docs)
-- Wire contracts and schemas (`v1`): [`suyori-project/contracts`](https://github.com/suyori-project/contracts)
-- Contribution guidelines: [`CONTRIBUTING.md`](https://github.com/suyori-project/.github/blob/main/CONTRIBUTING.md)
+The [browser suite](./e2e/) runs the pinned services against PostgreSQL with temporary TLS certificates and isolated OIDC, tracker, metadata and enrichment fixtures. It tests two users across two Core replicas, recovery of a pending tracker write after a hard restart, rendered subtitles, room synchronization, Firefox remux, version selection, profile isolation, offline replay and session cleanup. It needs Docker Compose or Podman Compose, OpenSSL, Python 3, FFmpeg with AV1 and Opus encoders, ffprobe, Fontconfig and DejaVu Sans.
+
+```bash
+./e2e/run.sh
+# Run one browser during development
+E2E_BROWSER=firefox ./e2e/run.sh
+```
+
+See the [contribution guide](https://github.com/suyori-project/.github/blob/main/CONTRIBUTING.md). This repository is licensed under Apache-2.0.

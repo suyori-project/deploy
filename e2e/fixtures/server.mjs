@@ -1,3 +1,5 @@
+import { playback } from "./playback.mjs";
+import { readFileSync } from "node:fs";
 import http from "node:http";
 import { createAniListFixture } from "./anilist.mjs";
 import { createOidcProvider } from "./oidc.mjs";
@@ -5,7 +7,7 @@ import { createOidcProvider } from "./oidc.mjs";
 const PORT = Number(process.env.PORT || "4000");
 const ISSUER_URL = process.env.OIDC_ISSUER_URL || `http://e2e-fixtures:${PORT}`;
 const CLIENT_ID = process.env.OIDC_CLIENT_ID || "suyori-e2e";
-const CLIENT_SECRET = process.env.OIDC_CLIENT_SECRET || "suyori-e2e-oidc-secret";
+const CLIENT_SECRET = readFileSync("/run/secrets/oidc_client_secret", "utf8").trim();
 
 const oidc = createOidcProvider({
   issuerUrl: ISSUER_URL,
@@ -34,12 +36,13 @@ const server = http.createServer(async (req, res) => {
     const rawBody = await readBody(req);
     if (oidc.handle(req, res, url, rawBody)) return;
     if (anilist.handle(req, res, url, rawBody)) return;
+    if (playback(req, res, url, rawBody)) return;
     res.writeHead(404, { "Content-Type": "text/plain" });
     res.end(`not found: ${req.method} ${url.pathname}`);
   } catch (err) {
-    console.error("fixture server error:", err);
+    console.error("Fixture request failed");
     res.writeHead(500, { "Content-Type": "text/plain" });
-    res.end(String(err));
+    res.end("Invalid request");
   }
 });
 

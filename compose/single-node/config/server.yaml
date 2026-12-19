@@ -6,12 +6,13 @@ server:
   ops_listen: "0.0.0.0:9090"
   ha_mode: false
   hot_reload: true
+  cors_allowed_origins: ["http://localhost:3000"]
 
 database:
   postgres:
     dsn_file: "file:///run/secrets/postgres_dsn"
     max_connections: 15
-    tls_mode: require
+    tls_mode: verify-full
 
 security:
   token_encryption_key_file: "file:///run/secrets/token_kek"
@@ -61,6 +62,11 @@ plugins:
     endpoint: "http://plugin-runner:50051/plugins/mapping_ids"
     categories: [mapping]
     timeout_ms: 3000
+
+  - id: enrichment_aniskip
+    endpoint: "http://plugin-runner:50051/plugins/enrichment_aniskip"
+    categories: [playback_enrichment]
+    timeout_ms: 5000
 
   - id: intel_rules
     endpoint: "http://plugin-runner:50051/plugins/intel_rules"

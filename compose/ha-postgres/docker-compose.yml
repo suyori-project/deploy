@@ -1,7 +1,7 @@
 name: suyori-ha-postgres
 
 x-core-common: &core-common
-  image: ghcr.io/suyori-project/core:0.1.0
+  image: ghcr.io/suyori-project/core@sha256:657062b692ddc7d6d038f8c612d88ad22709aa08b6c12fc327d89b62b81982c0
   restart: unless-stopped
   command: ["--config", "/etc/suyori/server.yaml"]
   depends_on:
@@ -13,6 +13,7 @@ x-core-common: &core-common
     - ./config:/etc/suyori:ro
   secrets:
     - postgres_dsn
+    - postgres_ca
     - token_kek
     - session_signing_key
   networks:
@@ -23,6 +24,17 @@ x-core-common: &core-common
 services:
   postgres:
     image: postgres:17-alpine
+    command:
+      - /bin/sh
+      - -ec
+      - >-
+        cp /run/secrets/postgres_key /tmp/server.key &&
+        chmod 0600 /tmp/server.key &&
+        chown postgres:postgres /tmp/server.key &&
+        exec docker-entrypoint.sh postgres
+        -c ssl=on
+        -c ssl_cert_file=/run/secrets/postgres_cert
+        -c ssl_key_file=/tmp/server.key
     restart: unless-stopped
     environment:
       POSTGRES_DB: suyori
@@ -30,6 +42,8 @@ services:
       POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
     secrets:
       - postgres_password
+      - postgres_key
+      - postgres_cert
     volumes:
       - pg_ha_data:/var/lib/postgresql/data
     healthcheck:
@@ -41,7 +55,7 @@ services:
       - internal
 
   plugin-runner:
-    image: ghcr.io/suyori-project/plugin-runner:0.1.0
+    image: ghcr.io/suyori-project/plugin-runner@sha256:7c02b5ba8b8fa7d40a5f0540629bc3bffcdbd7975ec72330a269b7411e5c4f78
     restart: unless-stopped
     environment:
       SUYORI_LISTEN_ADDR: "0.0.0.0:50051"
@@ -54,6 +68,7 @@ services:
       - anilist_client_secret
       - storage_signing_key
     networks:
+      - providers
       - internal
 
   core-1:
@@ -67,7 +82,7 @@ services:
       - "8082:8080"
 
   client-web:
-    image: ghcr.io/suyori-project/client-web:0.1.0
+    image: ghcr.io/suyori-project/client-web@sha256:6d2c0b0994bf5b2e892034d4e1eaa687d5376e9d3ab424f683e4fd6ba38485f5
     restart: unless-stopped
     depends_on:
       - core-1
@@ -83,7 +98,7 @@ services:
       - internal
 
   ops-ui:
-    image: ghcr.io/suyori-project/ops-ui:0.1.0
+    image: ghcr.io/suyori-project/ops-ui@sha256:46deaedbb71d30211677598690b37a0ba4dd68c092ab355588a41a9190ba262d
     restart: unless-stopped
     depends_on:
       - core-1
@@ -96,6 +111,12 @@ services:
       - ops
 
 secrets:
+  postgres_key:
+    file: ./secrets/postgres.key
+  postgres_cert:
+    file: ./secrets/postgres.crt
+  postgres_ca:
+    file: ./secrets/postgres-ca.crt
   postgres_password:
     file: ./secrets/postgres-password
   postgres_dsn:
@@ -116,6 +137,7 @@ volumes:
 
 networks:
   public:
+  providers:
   internal:
     internal: true
   ops:

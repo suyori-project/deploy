@@ -30,18 +30,22 @@ spec:
           type: RuntimeDefault
       containers:
         - name: worker-ffmpeg
-          image: ghcr.io/suyori-project/worker-ffmpeg:0.1.0
+          image: ghcr.io/suyori-project/worker-ffmpeg@sha256:592db43579d73785a0d9d1e0db641c5bd0ca39cb7ce3a3ca420c7a99cd88d71c
           env:
             - name: SUYORI_LISTEN_ADDR
               value: "0.0.0.0:8081"
             - name: SUYORI_WORKER_PUBLIC_BASE_URL
-              value: "http://suyori-worker-ffmpeg.suyori.svc.cluster.local:8081"
+              value: "https://suyori.example.org"
+            - name: SUYORI_WORKER_ALLOWED_ORIGINS
+              value: "https://suyori.example.org"
+            - name: SUYORI_WORKER_MAX_OUTPUT_BYTES
+              value: "402653184"
             - name: SUYORI_WORKER_HW_ACCEL
               value: "none"
             - name: SUYORI_WORKER_MAX_SESSIONS
               value: "4"
             - name: SUYORI_WORKER_WORK_DIR
-              value: "/tmp/suyori-worker-ffmpeg"
+              value: "/scratch/jobs"
           ports:
             - name: connectrpc
               containerPort: 8081
@@ -60,7 +64,7 @@ spec:
               memory: 2Gi
           volumeMounts:
             - name: work-dir
-              mountPath: /tmp/suyori-worker-ffmpeg
+              mountPath: /scratch
       volumes:
         - name: work-dir
           emptyDir:
@@ -85,3 +89,25 @@ spec:
       port: 8081
       targetPort: connectrpc
       protocol: TCP
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: suyori-worker-ffmpeg
+  namespace: suyori
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/component: worker-ffmpeg
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: core
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: client-web
+      ports:
+        - protocol: TCP
+          port: 8081

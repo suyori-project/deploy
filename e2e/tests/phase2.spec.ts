@@ -1,3 +1,14 @@
+import { verifyRecovery } from "./health";
+import { recoverAfterRestart } from "./outbox";
+import {
+  clearLibraryFields,
+  frames,
+  waitForVideo,
+  styledSubtitles,
+  chooseCaption,
+  watchErrors,
+} from "./playback";
+import { roomSync } from "./rooms";
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
@@ -7,69 +18,77 @@ const OPS_URL = process.env.E2E_OPS_URL || "http://ops-ui:8090";
 const FIXTURES_URL = process.env.E2E_FIXTURES_URL || "http://e2e-fixtures:4000";
 const STATE_DIR = process.env.E2E_STATE_DIR || "/e2e-state";
 
-test.describe("Milestone 1 Phase 2: Post-restart persistence, playback, sync-back & ops-ui", () => {
+test.describe("Phase 2: Post-restart persistence, playback, sync-back & ops-ui", () => {
   test("session & library survive core restart, video decodes with subtitles, progress syncs to AniList, and ops-ui reflects circuit breaker", async ({
     browser,
     request,
   }) => {
+    test.setTimeout(165_000);
+    await recoverAfterRestart(request);
     const storagePath = path.join(STATE_DIR, "alice-state.json");
     expect(fs.existsSync(storagePath)).toBeTruthy();
 
     // 1. Restore Alice's HttpOnly session after hard `core` container restart
     const aliceCtx = await browser.newContext({ storageState: storagePath });
     const alicePage = await aliceCtx.newPage();
-    alicePage.on("pageerror", (err) => console.error("[alice-p2 pageerror]", err));
-    alicePage.on("console", (msg) => {
-      if (msg.type() === "error") console.error("[alice-p2 console.error]", msg.text());
-    });
+    const errors = watchErrors(alicePage);
     await alicePage.goto(WEB_URL);
 
-    await expect(alicePage.getByTestId("user-display-name")).toContainText("Alice Operator");
-    await expect(alicePage.getByText("Frieren: Beyond Journey's End").first()).toBeVisible();
+    await expect(alicePage.getByTestId("user-display-name")).toContainText(
+      "Alice Operator",
+    );
+    await expect(
+      alicePage.getByText("Frieren: Beyond Journey's End").first(),
+    ).toBeVisible();
     await expect(alicePage.getByText("Solo Leveling")).toHaveCount(0);
 
-    // 2. Open Frieren, verify real Chromium HTML5 <video> decoding, seeking, and WebVTT subtitles
+    await verifyRecovery(request);
+
+    // 2. Open Frieren, verify real HTML5 <video> decoding, seeking, and WebVTT subtitles
     await alicePage.getByText("Frieren: Beyond Journey's End").first().click();
 
-    const video = alicePage.locator("video").first();
-    await expect(video).toBeVisible();
-
-    await alicePage.waitForFunction(() => {
-      const el = document.querySelector("video");
-      return Boolean(el && el.readyState >= 2 && el.videoWidth > 0 && el.videoHeight > 0);
+    const video = await waitForVideo(alicePage);
+    expect(
+      await video.evaluate((el: HTMLVideoElement) =>
+        el.currentSrc.includes("/plugins/storage_local/files/"),
+      ),
+    ).toBe(true);
+    await frames(video);
+    await styledSubtitles(alicePage, video);
+    await roomSync(browser, alicePage, video, STATE_DIR);
+    await clearLibraryFields(alicePage);
+    await chooseCaption(alicePage, /SRT/i);
+    await video.evaluate((v: HTMLVideoElement) => {
+      v.currentTime = 2;
     });
-
-    const dims = await video.evaluate((el) => ({
-      width: (el as HTMLVideoElement).videoWidth,
-      height: (el as HTMLVideoElement).videoHeight,
-      duration: (el as HTMLVideoElement).duration,
-      src: (el as HTMLVideoElement).currentSrc,
-    }));
-    expect(dims.width).toBeGreaterThan(0);
-    expect(dims.height).toBeGreaterThan(0);
-    expect(dims.duration).toBeGreaterThan(3);
-    expect(dims.src).toContain("/plugins/storage_local/files/");
-
-    // Start muted playback and verify currentTime genuinely advances
-    await video.evaluate(async (el) => {
-      const v = el as HTMLVideoElement;
-      v.muted = true;
-      await v.play();
-    });
-    await alicePage.waitForFunction(() => {
-      const el = document.querySelector("video");
-      return Boolean(el && el.currentTime >= 0.4);
-    });
-
+    await expect(alicePage.getByTestId("active-subtitle-cue")).toContainText(
+      "Un autre voyage",
+    );
+    await expect
+      .poll(() =>
+        video.evaluate((v: HTMLVideoElement) => {
+          const cue = v.textTracks[0]?.activeCues?.[0];
+          return cue instanceof VTTCue ? cue.text : "";
+        }),
+      )
+      .toContain("Un autre voyage");
+    expect(errors).toEqual([]);
+    await chooseCaption(alicePage, /VTT/i);
     // Seek into subtitle window (2.0s) and verify live subtitle cue renders
     await video.evaluate((el) => {
       const v = el as HTMLVideoElement;
+      v.pause();
       v.currentTime = 2.0;
     });
     await expect(alicePage.getByTestId("active-subtitle-cue")).toContainText(
       "Frieren E2E Subtitle Cue",
     );
 
+    const watched = alicePage.waitForResponse(
+      (r) =>
+        r.url().endsWith("/ReportPlaybackProgress") &&
+        r.request().postDataJSON().positionSeconds >= 14,
+    );
     // Seek past 90% completion threshold and pause so ReportPlaybackProgress auto-marks watched & syncs back
     await video.evaluate((el) => {
       const v = el as HTMLVideoElement;
@@ -77,15 +96,21 @@ test.describe("Milestone 1 Phase 2: Post-restart persistence, playback, sync-bac
       v.pause();
     });
 
-    // Wait briefly and navigate back to Browse so PlayerView unmounts and calls StopPlaybackSession
-    await alicePage.waitForTimeout(1500);
+    expect((await watched).status()).toBe(200);
+    // Verify the public stop RPC completes on leaving the player.
+    const stopped = alicePage.waitForResponse((r) =>
+      r.url().endsWith("/StopPlaybackSession"),
+    );
     await alicePage.getByTestId("nav-browse").click();
+    expect((await (await stopped).json()).released).toBe(true);
 
     // 3. Verify real outbound progress sync-back recorded on AniList fixture
     await expect
       .poll(
         async () => {
-          const stateResp = await request.get(`${FIXTURES_URL}/admin/anilist/state`);
+          const stateResp = await request.get(
+            `${FIXTURES_URL}/admin/anilist/state`,
+          );
           const data = await stateResp.json();
           const pushes = (data.recordedPushes || []) as Array<{
             user: string;
@@ -93,22 +118,28 @@ test.describe("Milestone 1 Phase 2: Post-restart persistence, playback, sync-bac
             progress: number;
           }>;
           return pushes.some(
-            (p) => p.user === "alice_al" && p.mediaId === 154587 && p.progress >= 1,
+            (p) =>
+              p.user === "alice_al" && p.mediaId === 154587 && p.progress >= 1,
           );
         },
         { timeout: 20_000 },
       )
       .toBeTruthy();
 
-    // 4. Fault injection: fail AniList GraphQL to trip circuit breaker (threshold=2, cooldown=5s)
+    // 4. Fault injection: fail AniList GraphQL to trip circuit breaker (threshold=5, cooldown=5s)
     await request.post(`${FIXTURES_URL}/admin/faults`, {
       data: { failAniListGraphql: true },
     });
 
     await alicePage.getByTestId("nav-settings").click();
-    for (let i = 0; i < 3; i += 1) {
+    for (let i = 0; i < 6; i += 1) {
+      const syncing = alicePage.waitForResponse((r) =>
+        r.url().endsWith("/TriggerLibrarySync"),
+      );
       await alicePage.getByTestId("sync-now-button").click();
-      await alicePage.waitForTimeout(600);
+      const failed = await syncing;
+      expect(failed.status()).toBe(503);
+      expect((await failed.json()).code).toBe("unavailable");
     }
 
     // Open isolated ops-ui and verify live diagnostics + degraded/open circuit breaker visibility
@@ -119,19 +150,32 @@ test.describe("Milestone 1 Phase 2: Post-restart persistence, playback, sync-bac
     await expect(opsPage.getByText("Suyori Ops")).toBeVisible();
     await expect(opsPage.getByTestId("ops-error-banner")).toHaveCount(0);
     await opsPage.getByRole("tab", { name: "Plugin Health" }).click();
-    await expect(opsPage.getByText("library_anilist", { exact: true })).toBeVisible();
-    await expect(opsPage.getByText("storage_local", { exact: true })).toBeVisible();
-    await expect(opsPage.getByText(/OPEN|DEGRADED|UNHEALTHY/i).first()).toBeVisible();
+    await expect(
+      opsPage.getByText("library_anilist", { exact: true }),
+    ).toBeVisible();
+    await expect(
+      opsPage.getByText("storage_local", { exact: true }),
+    ).toBeVisible();
+    const trackerRow = opsPage.getByRole("row").filter({
+      has: opsPage.getByText("library_anilist", { exact: true }),
+    });
+    await expect(trackerRow).toContainText(/OPEN|DEGRADED|UNHEALTHY/i);
 
     // 5. Restore upstream AniList, wait out 5s circuit-breaker cooldown, verify clean recovery
     await request.post(`${FIXTURES_URL}/admin/faults`, {
       data: { failAniListGraphql: false },
     });
-    await alicePage.waitForTimeout(6000);
-
+    await verifyRecovery(request);
+    const resumed = alicePage.waitForResponse((r) =>
+      r.url().endsWith("/TriggerLibrarySync"),
+    );
     await alicePage.getByTestId("sync-now-button").click();
-    await expect(alicePage.getByTestId("sync-status-message")).toContainText("Sync complete");
+    expect((await resumed).status()).toBe(200);
+    await expect(alicePage.getByTestId("sync-status-message")).toContainText(
+      "Sync complete",
+    );
 
+    await verifyRecovery(request);
     await opsCtx.close();
     await aliceCtx.close();
   });

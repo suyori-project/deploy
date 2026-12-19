@@ -58,3 +58,19 @@ plugins:
       enable_sha256: false
     secret_files:
       signing_key: "file:///run/secrets/storage_signing_key"
+
+  - kind: enrichment_aniskip
+    id: enrichment_aniskip
+    config:
+      api_base_url: "http://e2e-fixtures:4000"
+      user_agent: "Suyori-AniSkip-E2E"
+
+  - kind: subtitles_opensubtitles
+    id: subtitles_opensubtitles
+    config:
+      api_base_url: "http://e2e-fixtures:4000/api/v1"
+      user_agent: "Suyori-Subtitles-E2E"
+    secret_files:
+      api_key: "file:///run/secrets/subtitle_key"
+      username: "file:///run/secrets/subtitle_user"
+      password: "file:///run/secrets/subtitle_password"
