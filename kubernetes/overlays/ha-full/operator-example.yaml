@@ -8,7 +8,7 @@ metadata:
   namespace: suyori
 spec:
   replicas: 2
-  image: ghcr.io/suyori-project/core:0.1.0
+  image: ghcr.io/suyori-project/core@sha256:657062b692ddc7d6d038f8c612d88ad22709aa08b6c12fc327d89b62b81982c0
   ha_mode: true
   public_port: 8080
   ops_port: 9090
@@ -38,12 +38,12 @@ spec:
 apiVersion: suyori.io/v1alpha1
 kind: SuyoriPlugin
 metadata:
-  name: oidc-default
+  name: identity-oidc
   namespace: suyori
 spec:
   instance_ref: suyori-ha
-  plugin_id: oidc_default
-  endpoint: http://suyori-plugin-runner.suyori.svc.cluster.local:50051
+  plugin_id: identity_oidc
+  endpoint: http://suyori-plugin-runner.suyori.svc.cluster.local:50051/plugins/identity_oidc
   categories:
     - identity
   enabled: true

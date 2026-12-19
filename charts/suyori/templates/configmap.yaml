@@ -12,6 +12,7 @@ data:
       public_listen: "0.0.0.0:{{ .Values.service.publicPort }}"
       ops_listen: "0.0.0.0:{{ .Values.service.opsPort }}"
       ha_mode: {{ .Values.config.haMode }}
+      cors_allowed_origins: {{ .Values.config.corsAllowedOrigins | toJson }}
       hot_reload: {{ .Values.config.hotReload }}
     database:
       postgres:
@@ -37,7 +38,7 @@ data:
         backend: {{ .Values.config.infrastructure.leaseCoordinatorBackend }}
     plugins:
       - id: identity_oidc
-        endpoint: {{ .Values.config.pluginRunnerEndpoint | quote }}
+        endpoint: {{ printf "%s/plugins/identity_oidc" (trimSuffix "/" .Values.config.pluginRunnerEndpoint) | quote }}
         categories: [identity]
         timeout_ms: 5000
         secret_files:
@@ -46,17 +47,71 @@ data:
           issuer_url: {{ .Values.config.oidcIssuerUrl | quote }}
           client_id: {{ .Values.config.oidcClientId | quote }}
       - id: library_anilist
-        endpoint: {{ .Values.config.pluginRunnerEndpoint | quote }}
+        endpoint: {{ printf "%s/plugins/library_anilist" (trimSuffix "/" .Values.config.pluginRunnerEndpoint) | quote }}
         categories: [library]
         timeout_ms: 8000
       - id: metadata_anilist
-        endpoint: {{ .Values.config.pluginRunnerEndpoint | quote }}
+        endpoint: {{ printf "%s/plugins/metadata_anilist" (trimSuffix "/" .Values.config.pluginRunnerEndpoint) | quote }}
         categories: [metadata, catalog, recommendation]
         timeout_ms: 8000
+      - id: mapping_ids
+        endpoint: {{ printf "%s/plugins/mapping_ids" (trimSuffix "/" .Values.config.pluginRunnerEndpoint) | quote }}
+        categories: [mapping]
+        timeout_ms: 3000
+      - id: enrichment_aniskip
+        endpoint: {{ printf "%s/plugins/enrichment_aniskip" (trimSuffix "/" .Values.config.pluginRunnerEndpoint) | quote }}
+        categories: [playback_enrichment]
+        timeout_ms: 5000
       - id: storage_local
-        endpoint: {{ .Values.config.pluginRunnerEndpoint | quote }}
+        endpoint: {{ printf "%s/plugins/storage_local" (trimSuffix "/" .Values.config.pluginRunnerEndpoint) | quote }}
         categories: [storage]
         timeout_ms: 5000
+    identity:
+      default_provider_plugin_id: identity_oidc
+      self_service_tracker_oauth: true
+      rbac:
+        roles:
+          operator:
+            ops_read: true
+            multi_profile: true
+            max_profiles: 5
+            watch_together_host: true
+            ranking_profile: default_direct
+            delivery_policy: direct_first
+          member:
+            ops_read: false
+            multi_profile: false
+            max_profiles: 1
+            watch_together_host: true
+            ranking_profile: default_direct
+            delivery_policy: direct_first
+        group_mappings:
+          suyori_admins: [operator]
+          suyori_users: [member]
+    library_sync:
+      poll_interval_seconds: 300
+      trackers:
+        - plugin_id: library_anilist
+          domains: [anime]
+          sync_role: bidirectional
+          conflict_policy: non_regressive_merge
+          unsupported_status_strategy: skip_status_push
+    ranking_profiles:
+      default_direct:
+        cached_only: true
+        allowed_protocols: [storage_path]
+    delivery_policies:
+      direct_first:
+        prefer_direct_redirect: true
+        allow_lossless_remux: true
+        allow_audio_transcode: true
+        allow_video_transcode: false
+        preserve_ass_subtitles: true
+        preserve_embedded_fonts: true
+        preserve_chapters: true
+        preserve_hdr_metadata: true
+        preferred_hw_accel: [none]
+        max_concurrent_transforms: 2
     presentation:
       catalog_files: ["./catalogs.yaml"]
       smart_view_files: ["./smart-views.yaml"]

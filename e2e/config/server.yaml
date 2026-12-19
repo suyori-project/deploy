@@ -9,13 +9,13 @@ server:
   cookie_secure: false
   cors_allowed_origins:
     - "http://client-web:8080"
-    - "http://127.0.0.1:3000"
+    - "http://client-peer:8080"
 
 database:
   postgres:
     dsn_file: "file:///run/secrets/postgres_dsn"
     max_connections: 15
-    tls_mode: require
+    tls_mode: verify-full
 
 security:
   token_encryption_key_file: "file:///run/secrets/token_kek"
@@ -47,7 +47,7 @@ plugins:
     categories: [library]
     timeout_ms: 8000
     circuit_breaker:
-      failure_threshold: 2
+      failure_threshold: 5
       cooldown_seconds: 5
 
   - id: metadata_anilist
@@ -86,6 +86,21 @@ plugins:
     endpoint: "http://plugin-runner:50051/plugins/storage_local"
     categories: [storage]
     timeout_ms: 5000
+
+  - id: enrichment_aniskip
+    endpoint: "http://plugin-runner:50051/plugins/enrichment_aniskip"
+    categories: [playback_enrichment]
+    timeout_ms: 5000
+
+  - id: subtitles_opensubtitles
+    endpoint: "http://plugin-runner:50051/plugins/subtitles_opensubtitles"
+    categories: [subtitles]
+    timeout_ms: 5000
+
+  - id: worker_ffmpeg
+    endpoint: "http://worker-ffmpeg:8081"
+    categories: [playback_transform]
+    timeout_ms: 120000
 
 identity:
   default_provider_plugin_id: identity_oidc
@@ -143,7 +158,7 @@ ranking_profiles:
 delivery_policies:
   direct_first:
     prefer_direct_redirect: true
-    allow_lossless_remux: false
+    allow_lossless_remux: true
     allow_audio_transcode: false
     allow_video_transcode: false
     preserve_ass_subtitles: true
@@ -151,7 +166,7 @@ delivery_policies:
     preserve_chapters: true
     preserve_hdr_metadata: true
     preferred_hw_accel: [none]
-    max_concurrent_transforms: 1
+    max_concurrent_transforms: 4
 
 presentation:
   catalog_files: ["./catalogs.yaml"]

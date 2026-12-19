@@ -2,7 +2,7 @@ replicaCount: 2
 
 image:
   repository: ghcr.io/suyori-project/core
-  tag: "0.1.0"
+  digest: "sha256:657062b692ddc7d6d038f8c612d88ad22709aa08b6c12fc327d89b62b81982c0"
   pullPolicy: IfNotPresent
 
 service:
@@ -27,6 +27,7 @@ resources:
     memory: 512Mi
 
 config:
+  corsAllowedOrigins: ["https://suyori.example.org"]
   haMode: true
   hotReload: true
   postgresMaxConnections: 40

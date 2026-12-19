@@ -1,12 +1,27 @@
+import { queueDuringOutage } from "./outbox";
+import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 const WEB_URL = process.env.E2E_WEB_URL || "http://client-web:8080";
 const FIXTURES_URL = process.env.E2E_FIXTURES_URL || "http://e2e-fixtures:4000";
 const STATE_DIR = process.env.E2E_STATE_DIR || "/e2e-state";
 
-test.describe("Milestone 1 Phase 1: Multi-user OIDC isolation & AniList sync", () => {
+async function pullFromTracker(page: Page) {
+  const syncing = page.waitForResponse((r) =>
+    r.url().endsWith("/TriggerLibrarySync"),
+  );
+  await page.getByTestId("sync-now-button").click();
+  const sync = await syncing;
+  expect(sync.status()).toBe(200);
+  await expect(page.getByTestId("sync-status-message")).toContainText(
+    "Sync complete",
+  );
+  return sync.json();
+}
+
+test.describe("Phase 1: Multi-user OIDC isolation & AniList sync", () => {
   test("unauthenticated API call is denied, Alice and Bob stay isolated, and remote deletions propagate", async ({
     browser,
     request,
@@ -14,19 +29,30 @@ test.describe("Milestone 1 Phase 1: Multi-user OIDC isolation & AniList sync", (
     fs.mkdirSync(STATE_DIR, { recursive: true });
 
     // 1. Unauthenticated protected RPC must be rejected
-    const unauthResp = await request.post(`${WEB_URL}/suyori.api.v1.ProfileService/ListProfiles`, {
-      headers: { "Content-Type": "application/json" },
-      data: {},
-    });
+    const unauthResp = await request.post(
+      `${WEB_URL}/suyori.api.v1.ProfileService/ListProfiles`,
+      {
+        headers: { "Content-Type": "application/json" },
+        data: {},
+      },
+    );
     expect(unauthResp.status()).toBe(401);
+
+    const internal = await request.post(
+      WEB_URL +
+        "/plugins/source_http/suyori.plugin.v1.SourcePluginService/GetSourceCapabilities",
+      { data: {} },
+    );
+    expect(internal.status()).toBe(404);
+    const ops = await request.post(
+      WEB_URL + "/suyori.ops.v1.OpsService/ListPluginStatuses",
+      { data: {} },
+    );
+    expect(ops.ok()).toBe(false);
 
     // 2. Alice signs in via real OIDC PKCE + RS256 JWKS flow
     const aliceCtx = await browser.newContext();
     const alicePage = await aliceCtx.newPage();
-    alicePage.on("pageerror", (err) => console.error("[alice pageerror]", err));
-    alicePage.on("console", (msg) => {
-      if (msg.type() === "error") console.error("[alice console.error]", msg.text());
-    });
     await alicePage.goto(WEB_URL);
     await expect(alicePage.getByTestId("login-oidc-button")).toBeVisible();
     await alicePage.getByTestId("login-oidc-button").click();
@@ -34,8 +60,15 @@ test.describe("Milestone 1 Phase 1: Multi-user OIDC isolation & AniList sync", (
     await expect(alicePage.getByTestId("oidc-login-alice")).toBeVisible();
     await alicePage.getByTestId("oidc-login-alice").click();
 
-    await expect(alicePage.getByTestId("user-display-name")).toContainText("Alice Operator");
-    const aliceProfileId = await alicePage.getByTestId("profile-selector").inputValue();
+    await expect(alicePage.getByTestId("user-display-name")).toContainText(
+      "Alice Operator",
+    );
+    const profiles = await aliceCtx.request.post(
+      WEB_URL + "/suyori.api.v1.ProfileService/ListProfiles",
+      { data: {} },
+    );
+    expect(profiles.ok()).toBeTruthy();
+    const aliceProfileId = (await profiles.json()).profiles[0].profileId;
     expect(aliceProfileId).toMatch(/^[0-9a-f-]{36}$/i);
 
     // 3. Alice links AniList via self-service OAuth and runs Sync Now
@@ -47,61 +80,107 @@ test.describe("Milestone 1 Phase 1: Multi-user OIDC isolation & AniList sync", (
     await alicePage.getByTestId("anilist-auth-alice").click();
 
     await expect(alicePage.getByTestId("tracker-oauth-status")).toBeVisible();
-    await alicePage.getByTestId("sync-now-button").click();
-    await expect(alicePage.getByTestId("sync-status-message")).toContainText("Sync complete");
+    await pullFromTracker(alicePage);
 
     await alicePage.getByTestId("nav-browse").click();
-    await expect(alicePage.getByText("Frieren: Beyond Journey's End").first()).toBeVisible();
+    await expect(
+      alicePage.getByText("Frieren: Beyond Journey's End").first(),
+    ).toBeVisible();
     await expect(alicePage.getByText("Solo Leveling").first()).toBeVisible();
 
-    // 4. Remote deletion on AniList propagates cleanly without resurrecting the deleted entry
+    const aliceLibrary = async () => {
+      const result = await aliceCtx.request.post(
+        WEB_URL + "/suyori.api.v1.LibraryService/ListLibraryEntries",
+        { data: { profileId: aliceProfileId } },
+      );
+      expect(result.status()).toBe(200);
+      return (await result.json()).entries as {
+        media: { canonicalId: string };
+      }[];
+    };
+    const before = await aliceLibrary();
+    expect(before).toHaveLength(2);
+
+    // A background pull can apply the change before the manual sync starts.
+    // Assert both the manual sync's actual count and the committed library state.
     const delResp = await request.post(`${FIXTURES_URL}/admin/anilist/delete`, {
       data: { user: "alice", mediaId: 166240 },
     });
     expect(delResp.ok()).toBeTruthy();
+    expect((await delResp.json()).deleted).toBe(true);
 
     await alicePage.getByTestId("nav-settings").click();
-    await alicePage.getByTestId("sync-now-button").click();
-    await expect(alicePage.getByTestId("sync-summary")).toContainText("deleted: 1");
+    const summary = await pullFromTracker(alicePage);
+    const deleted = summary.deletedEntries ?? 0;
+    expect([0, 1]).toContain(deleted);
+    expect(summary.openConflicts ?? 0).toBe(0);
+    await expect(alicePage.getByTestId("sync-summary")).toContainText(
+      "deleted: " + deleted,
+    );
+    const remaining = await aliceLibrary();
+    expect(remaining).toHaveLength(1);
+    expect(before.map((row) => row.media.canonicalId)).toContain(
+      remaining[0].media.canonicalId,
+    );
+    const upstream = await request.get(FIXTURES_URL + "/admin/anilist/state");
+    expect(
+      (await upstream.json()).users.alice.map(
+        (entry: { mediaId: number }) => entry.mediaId,
+      ),
+    ).toEqual([154587]);
 
     await alicePage.getByTestId("nav-browse").click();
-    await expect(alicePage.getByText("Frieren: Beyond Journey's End").first()).toBeVisible();
+    await expect(
+      alicePage.getByText("Frieren: Beyond Journey's End").first(),
+    ).toBeVisible();
     await expect(alicePage.getByText("Solo Leveling")).toHaveCount(0);
 
     // Persist Alice's HttpOnly session cookies for Phase 2 (after hard `core` restart)
-    await aliceCtx.storageState({ path: path.join(STATE_DIR, "alice-state.json") });
-    fs.writeFileSync(
-      path.join(STATE_DIR, "alice-meta.json"),
-      JSON.stringify({ aliceProfileId }, null, 2),
-    );
+    await aliceCtx.storageState({
+      path: path.join(STATE_DIR, "alice-state.json"),
+    });
 
     // 5. Bob signs in in a completely separate browser context & cannot read Alice's data
     const bobCtx = await browser.newContext();
     const bobPage = await bobCtx.newPage();
-    await bobPage.goto(WEB_URL);
+    const peerUrl = process.env.E2E_PEER_URL || "http://client-peer:8080";
+    await bobPage.goto(peerUrl);
     await expect(bobPage.getByTestId("login-oidc-button")).toBeVisible();
     await bobPage.getByTestId("login-oidc-button").click();
 
     await expect(bobPage.getByTestId("oidc-login-bob")).toBeVisible();
     await bobPage.getByTestId("oidc-login-bob").click();
 
-    await expect(bobPage.getByTestId("user-display-name")).toContainText("Bob Member");
-    await expect(bobPage.getByText("Frieren: Beyond Journey's End")).toHaveCount(0);
-
-    // Direct cross-user access attempt using Bob's authenticated cookie against Alice's profileId
-    const crossStatus = await bobPage.evaluate(
-      async ({ url, targetProfileId }) => {
-        const res = await fetch(`${url}/suyori.api.v1.LibraryService/ListLibraryEntries`, {
-          method: "POST",
-          credentials: "include",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ profileId: targetProfileId }),
-        });
-        return res.status;
-      },
-      { url: WEB_URL, targetProfileId: aliceProfileId },
+    await expect(bobPage.getByTestId("user-display-name")).toContainText(
+      "Bob Member",
     );
-    expect(crossStatus).toBe(403);
+    await expect(
+      bobPage.getByText("Frieren: Beyond Journey's End"),
+    ).toHaveCount(0);
+
+    // The second replica receives Bob's own cookie. No cross-user read, update or deletion is allowed.
+    const target = { profileId: aliceProfileId };
+    for (const [rpc, data] of [
+      ["LibraryService/ListLibraryEntries", target],
+      ["ProfileService/UpdateProfile", { ...target, name: "Wrong user" }],
+      ["ProfileService/DeleteProfile", target],
+      [
+        "ProfileService/CreateProfile",
+        { name: "Above the member profile limit" },
+      ],
+    ] as const) {
+      const result = await bobCtx.request.post(
+        peerUrl + "/suyori.api.v1." + rpc,
+        { data },
+      );
+      expect(result.status()).toBe(403);
+    }
+    const last = await aliceCtx.request.post(
+      WEB_URL + "/suyori.api.v1.ProfileService/DeleteProfile",
+      { data: target },
+    );
+    expect(last.status()).toBe(400);
+    expect((await last.json()).code).toBe("failed_precondition");
 
     // Bob links his own AniList and imports only his own show (Jujutsu Kaisen)
     await bobPage.getByTestId("nav-settings").click();
@@ -110,13 +189,45 @@ test.describe("Milestone 1 Phase 1: Multi-user OIDC isolation & AniList sync", (
     await bobPage.getByTestId("anilist-auth-bob").click();
 
     await expect(bobPage.getByTestId("tracker-oauth-status")).toBeVisible();
-    await bobPage.getByTestId("sync-now-button").click();
-    await expect(bobPage.getByTestId("sync-status-message")).toContainText("Sync complete");
+    await pullFromTracker(bobPage);
 
     await bobPage.getByTestId("nav-browse").click();
     await expect(bobPage.getByText("Jujutsu Kaisen").first()).toBeVisible();
-    await expect(bobPage.getByText("Frieren: Beyond Journey's End")).toHaveCount(0);
+    await expect(
+      bobPage.getByText("Frieren: Beyond Journey's End"),
+    ).toHaveCount(0);
 
+    // Only after the isolation assertions, Bob adds the same title for a two-user room.
+    const titles = await aliceLibrary();
+    expect(titles).toHaveLength(1);
+    const [title] = titles;
+    expect(title.media.canonicalId).toBe(remaining[0].media.canonicalId);
+    const bobProfiles = await bobCtx.request.post(
+      peerUrl + "/suyori.api.v1.ProfileService/ListProfiles",
+      { data: {} },
+    );
+    const profileId = (await bobProfiles.json()).profiles[0].profileId;
+    expect(profileId).not.toBe(aliceProfileId);
+    const added = await bobCtx.request.post(
+      peerUrl + "/suyori.api.v1.LibraryService/UpdateLibraryEntry",
+      {
+        data: {
+          profileId,
+          canonicalMediaId: title.media.canonicalId,
+          updateMask: "notes",
+          notes: "Bob's independent copy",
+          idempotencyKey: randomUUID(),
+        },
+      },
+    );
+    expect(added.status()).toBe(200);
+    expect((await added.json()).entry.notes).toBe("Bob's independent copy");
+    await bobCtx.storageState({ path: path.join(STATE_DIR, "bob-state.json") });
+    await queueDuringOutage(
+      aliceCtx.request,
+      aliceProfileId,
+      title.media.canonicalId,
+    );
     await aliceCtx.close();
     await bobCtx.close();
   });

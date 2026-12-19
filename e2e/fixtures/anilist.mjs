@@ -1,197 +1,18 @@
 import crypto from "node:crypto";
 
-const CATALOG = {
-  154587: {
-    id: 154587,
-    idMal: 52991,
-    format: "TV",
-    status: "FINISHED",
-    title: {
-      english: "Frieren: Beyond Journey's End",
-      romaji: "Sousou no Frieren",
-      native: "葬送のフリーレン",
-    },
-    description: "An elven mage reflects on time and companionship after a ten-year quest.",
-    seasonYear: 2023,
-    startDate: { year: 2023, month: 9, day: 29 },
-    endDate: { year: 2024, month: 3, day: 22 },
-    episodes: 28,
-    duration: 24,
-    genres: ["Adventure", "Drama", "Fantasy"],
-    tags: [{ name: "Magic", isMediaSpoiler: false }],
-    studios: { nodes: [{ name: "Madhouse", isAnimationStudio: true }] },
-    averageScore: 91,
-    coverImage: {
-      extraLarge: "https://example.invalid/frieren-poster.jpg",
-      large: "https://example.invalid/frieren-poster.jpg",
-      medium: "https://example.invalid/frieren-poster.jpg",
-    },
-    bannerImage: null,
-    isAdult: false,
-    relations: { edges: [] },
-    airingSchedule: {
-      pageInfo: { currentPage: 1, hasNextPage: false },
-      nodes: [
-        { episode: 1, airingAt: 1695996000 },
-        { episode: 2, airingAt: 1696600800 },
-      ],
-    },
-    streamingEpisodes: [
-      { title: "Episode 1 - The Journey's End" },
-      { title: "Episode 2 - It Didn't Have to Be Magic" },
-    ],
-  },
-  166240: {
-    id: 166240,
-    idMal: 52299,
-    format: "TV",
-    status: "FINISHED",
-    title: {
-      english: "Solo Leveling",
-      romaji: "Ore dake Level Up na Ken",
-      native: "俺だけレベルアップな件",
-    },
-    description: "A low-ranked hunter awakens a mysterious progression system.",
-    seasonYear: 2024,
-    startDate: { year: 2024, month: 1, day: 7 },
-    endDate: { year: 2024, month: 3, day: 31 },
-    episodes: 12,
-    duration: 24,
-    genres: ["Action", "Adventure", "Fantasy"],
-    tags: [{ name: "Dungeon", isMediaSpoiler: false }],
-    studios: { nodes: [{ name: "A-1 Pictures", isAnimationStudio: true }] },
-    averageScore: 83,
-    coverImage: {
-      extraLarge: "https://example.invalid/solo-poster.jpg",
-      large: "https://example.invalid/solo-poster.jpg",
-      medium: "https://example.invalid/solo-poster.jpg",
-    },
-    bannerImage: null,
-    isAdult: false,
-    relations: { edges: [] },
-    airingSchedule: {
-      pageInfo: { currentPage: 1, hasNextPage: false },
-      nodes: [{ episode: 1, airingAt: 1704585600 }],
-    },
-    streamingEpisodes: [{ title: "Episode 1 - I'm Used to It" }],
-  },
-  113415: {
-    id: 113415,
-    idMal: 40748,
-    format: "TV",
-    status: "FINISHED",
-    title: {
-      english: "Jujutsu Kaisen",
-      romaji: "Jujutsu Kaisen",
-      native: "呪術廻戦",
-    },
-    description: "A student joins a secret organization of jujutsu sorcerers.",
-    seasonYear: 2020,
-    startDate: { year: 2020, month: 10, day: 3 },
-    endDate: { year: 2021, month: 3, day: 27 },
-    episodes: 24,
-    duration: 24,
-    genres: ["Action", "Supernatural"],
-    tags: [{ name: "Urban Fantasy", isMediaSpoiler: false }],
-    studios: { nodes: [{ name: "MAPPA", isAnimationStudio: true }] },
-    averageScore: 85,
-    coverImage: {
-      extraLarge: "https://example.invalid/jjk-poster.jpg",
-      large: "https://example.invalid/jjk-poster.jpg",
-      medium: "https://example.invalid/jjk-poster.jpg",
-    },
-    bannerImage: null,
-    isAdult: false,
-    relations: { edges: [] },
-    airingSchedule: {
-      pageInfo: { currentPage: 1, hasNextPage: false },
-      nodes: [{ episode: 1, airingAt: 1601683200 }],
-    },
-    streamingEpisodes: [{ title: "Episode 1 - Ryomen Sukuna" }],
-  },
-};
+import { readFileSync } from "node:fs";
+import { CATALOG, escapeHtml, handleAniDb } from "./catalog.mjs";
+import { createUsers } from "./tracker-users.mjs";
 
-function escapeHtml(str) {
-  return String(str)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;");
-}
+const clientSecret = readFileSync("/run/secrets/anilist_client_secret", "utf8").trim();
 
 export function createAniListFixture() {
-  let nextEntryId = 5000;
-  const users = {
-    alice: {
-      id: 1001,
-      name: "alice_al",
-      token: "anilist-token-alice",
-      entries: new Map([
-        [
-          154587,
-          {
-            id: 5001,
-            mediaId: 154587,
-            status: "CURRENT",
-            progress: 0,
-            repeat: 0,
-            score: 90,
-            notes: "Alice initial watch",
-            private: false,
-            updatedAt: Math.floor(Date.now() / 1000) - 120,
-            startedAt: { year: 2025, month: 1, day: 2 },
-            completedAt: { year: null, month: null, day: null },
-            customLists: {},
-          },
-        ],
-        [
-          166240,
-          {
-            id: 5002,
-            mediaId: 166240,
-            status: "PLANNING",
-            progress: 0,
-            repeat: 0,
-            score: 0,
-            notes: "To delete remotely in E2E",
-            private: false,
-            updatedAt: Math.floor(Date.now() / 1000) - 60,
-            startedAt: { year: null, month: null, day: null },
-            completedAt: { year: null, month: null, day: null },
-            customLists: {},
-          },
-        ],
-      ]),
-    },
-    bob: {
-      id: 1002,
-      name: "bob_al",
-      token: "anilist-token-bob",
-      entries: new Map([
-        [
-          113415,
-          {
-            id: 5003,
-            mediaId: 113415,
-            status: "CURRENT",
-            progress: 3,
-            repeat: 0,
-            score: 85,
-            notes: "Bob isolated list",
-            private: false,
-            updatedAt: Math.floor(Date.now() / 1000) - 60,
-            startedAt: { year: 2025, month: 2, day: 1 },
-            completedAt: { year: null, month: null, day: null },
-            customLists: {},
-          },
-        ],
-      ]),
-    },
-  };
-
+  let nextEntryId = 5004;
+  const users = createUsers();
   const oauthCodes = new Map();
   const recordedPushes = [];
-  const faults = { failAniListGraphql: false, failAniDb: false };
+  let failedWrites = 0;
+  const faults = { failAniListGraphql: false, failAniListWrites: false, failAniDb: false };
 
   function userForAuthHeader(req) {
     const auth = req.headers.authorization || "";
@@ -240,7 +61,7 @@ export function createAniListFixture() {
           return true;
         }
         const code = `al-code-${crypto.randomBytes(12).toString("hex")}`;
-        oauthCodes.set(code, userKey);
+        oauthCodes.set(code, { userKey, redirectUri: params.get("redirect_uri") });
         const target = new URL(params.get("redirect_uri") || "http://client-web:8080/");
         target.searchParams.set("code", code);
         target.searchParams.set("state", params.get("state") || "");
@@ -250,16 +71,16 @@ export function createAniListFixture() {
       }
 
       if (req.method === "POST" && url.pathname === "/anilist/token") {
-        let code = "";
-        try {
-          const parsed = JSON.parse(rawBody);
-          code = parsed.code || "";
-        } catch {
-          code = new URLSearchParams(rawBody).get("code") || "";
+        const params = JSON.parse(rawBody);
+        if (params.grant_type !== "authorization_code" ||
+            params.client_id !== "suyori-e2e-anilist" ||
+            params.client_secret !== clientSecret) {
+          sendJson(res, 401, { error: "invalid_client" });
+          return true;
         }
-        const userKey = oauthCodes.get(code);
-        oauthCodes.delete(code);
-        const user = userKey ? users[userKey] : null;
+        const grant = oauthCodes.get(params.code);
+        oauthCodes.delete(params.code);
+        const user = grant && grant.redirectUri === params.redirect_uri ? users[grant.userKey] : null;
         if (!user) {
           sendJson(res, 400, { error: "invalid_grant" });
           return true;
@@ -293,6 +114,11 @@ export function createAniListFixture() {
         if (query.includes("SaveMediaListEntry")) {
           if (!authedUser) {
             sendJson(res, 401, { errors: [{ message: "Unauthorized", status: 401 }] });
+            return true;
+          }
+          if (faults.failAniListWrites) {
+            failedWrites++;
+            sendJson(res, 503, { errors: [{ message: "Write unavailable", status: 503 }] });
             return true;
           }
           const mediaId = Number(vars.mediaId);
@@ -470,66 +296,7 @@ export function createAniListFixture() {
         return true;
       }
 
-      // AniDB XML fixture keyed by `aid` (with circuit-breaker fault injection)
-      if (req.method === "GET" && url.pathname === "/anidb/httpapi") {
-        if (faults.failAniDb) {
-          res.writeHead(503, { "Content-Type": "application/xml" });
-          res.end("<error code=\"503\">Service temporarily unavailable</error>");
-          return true;
-        }
-        const aid = url.searchParams.get("aid") || "";
-        const anidbCatalog = {
-          "17617": {
-            id: 17617,
-            en: "Frieren: Beyond Journey's End",
-            main: "Sousou no Frieren",
-            episodes: 28,
-            start: "2023-09-29",
-            rating: "9.10",
-            ep1Title: "The Journey's End",
-          },
-          "17495": {
-            id: 17495,
-            en: "Solo Leveling",
-            main: "Ore dake Level Up na Ken",
-            episodes: 12,
-            start: "2024-01-07",
-            rating: "8.30",
-            ep1Title: "I'm Used to It",
-          },
-          "15275": {
-            id: 15275,
-            en: "Jujutsu Kaisen",
-            main: "Jujutsu Kaisen",
-            episodes: 24,
-            start: "2020-10-03",
-            rating: "8.50",
-            ep1Title: "Ryomen Sukuna",
-          },
-        };
-        const item = anidbCatalog[aid];
-        if (!item) {
-          res.writeHead(200, { "Content-Type": "application/xml" });
-          res.end("<error code=\"404\">Anime not found</error>");
-          return true;
-        }
-        res.writeHead(200, { "Content-Type": "application/xml" });
-        res.end(`<?xml version="1.0" encoding="UTF-8"?>
-<anime id="${item.id}" restricted="false">
-  <type>TV Series</type>
-  <episodecount>${item.episodes}</episodecount>
-  <startdate>${item.start}</startdate>
-  <titles>
-    <title xml:lang="en" type="official">${escapeHtml(item.en)}</title>
-    <title xml:lang="x-jat" type="main">${escapeHtml(item.main)}</title>
-  </titles>
-  <ratings><permanent count="1000">${item.rating}</permanent></ratings>
-  <episodes>
-    <episode id="${item.id * 10 + 1}"><epno type="1">1</epno><length>24</length><airdate>${item.start}</airdate><title xml:lang="en">${escapeHtml(item.ep1Title)}</title></episode>
-  </episodes>
-</anime>`);
-        return true;
-      }
+      if (handleAniDb(req, res, url, faults)) return true;
 
       // E2E Admin control endpoints
       if (req.method === "POST" && url.pathname === "/admin/anilist/delete") {
@@ -549,6 +316,9 @@ export function createAniListFixture() {
         if (typeof body.failAniListGraphql === "boolean") {
           faults.failAniListGraphql = body.failAniListGraphql;
         }
+        if (typeof body.failAniListWrites === "boolean") {
+          faults.failAniListWrites = body.failAniListWrites;
+        }
         if (typeof body.failAniDb === "boolean") {
           faults.failAniDb = body.failAniDb;
         }
@@ -560,6 +330,7 @@ export function createAniListFixture() {
         sendJson(res, 200, {
           faults,
           recordedPushes,
+          failedWrites,
           users: Object.fromEntries(
             Object.entries(users).map(([k, u]) => [k, Array.from(u.entries.values())]),
           ),

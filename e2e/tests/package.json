@@ -4,9 +4,16 @@
   "type": "module",
   "scripts": {
     "test:phase1": "playwright test phase1.spec.ts",
-    "test:phase2": "playwright test phase2.spec.ts"
+    "test:phase2": "playwright test phase2.spec.ts",
+    "test:remux": "playwright test remux.spec.ts",
+    "test:versions": "playwright test fallback.spec.ts profiles.spec.ts versions.spec.ts",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@playwright/test": "1.52.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "typescript": "5.9.3"
   }
 }

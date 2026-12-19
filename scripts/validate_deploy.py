@@ -9,10 +9,15 @@ from pathlib import Path
 from typing import Any
 
 import jsonschema
+import verify_bom
 import yaml
 from referencing import Registry, Resource
-
-import verify_bom
+from services import check_compose_proxies
+from topology import (
+    HA_CHECK_SUBSYSTEMS,
+    check_server_topology,
+    validate_plugin_runner_config,
+)
 
 ROOT = Path(__file__).resolve().parent.parent
 SCHEMAS_DIR = ROOT / "schemas" / "v1"
@@ -23,16 +28,6 @@ CONFIG_SCHEMA_MAP = {
     "smart-views.yaml": "smart-view-bundle.schema.json",
     "shelves.yaml": "shelf-bundle.schema.json",
 }
-
-HA_CHECK_SUBSYSTEMS = (
-    "event_bus",
-    "distributed_cache",
-    "presence_store",
-    "lease_coordinator",
-)
-
-EXTERNAL_ENDPOINT_BACKENDS = {"valkey", "redis", "nats"}
-
 
 def load_schemas() -> tuple[dict[str, dict[str, Any]], Registry]:
     loaded: dict[str, dict[str, Any]] = {}
@@ -70,61 +65,6 @@ def validate_doc_against_schema(
         ]
     print(f"[valid] {label} -> {schema_name}")
     return []
-
-
-def check_server_topology(label: str, doc: dict[str, Any]) -> list[str]:
-    failures: list[str] = []
-    ha_mode = bool(doc.get("server", {}).get("ha_mode", False))
-    infra = doc.get("infrastructure", {})
-
-    for subsystem in HA_CHECK_SUBSYSTEMS:
-        spec = infra.get(subsystem, {})
-        backend = spec.get("backend")
-        if ha_mode and backend == "in_memory":
-            failures.append(
-                f"{label}: server.ha_mode=true forbids infrastructure.{subsystem}.backend=in_memory"
-            )
-        if backend in EXTERNAL_ENDPOINT_BACKENDS and not str(spec.get("endpoint", "")).strip():
-            failures.append(
-                f"{label}: infrastructure.{subsystem}.endpoint is required for backend={backend}"
-            )
-
-    seen_ids: set[str] = set()
-    for plugin in doc.get("plugins", []):
-        pid = plugin.get("id")
-        if pid in seen_ids:
-            failures.append(f"{label}: duplicate plugin id `{pid}`")
-        seen_ids.add(pid)
-        endpoint = str(plugin.get("endpoint", ""))
-        if "plugin-runner" in endpoint and f"/plugins/{pid}" not in endpoint:
-            failures.append(
-                f"{label}: plugin `{pid}` endpoint `{endpoint}` must include path prefix `/plugins/{pid}`"
-            )
-
-    return failures
-
-
-def validate_plugin_runner_config(label: str, doc: Any) -> list[str]:
-    failures: list[str] = []
-    if not isinstance(doc, dict):
-        return [f"{label}: plugin-runner.yaml must be a YAML mapping"]
-    plugins = doc.get("plugins")
-    if not isinstance(plugins, list) or not plugins:
-        return [f"{label}: plugin-runner.yaml must declare at least one plugin"]
-    seen_mounts: set[str] = set()
-    for entry in plugins:
-        if not isinstance(entry, dict) or not entry.get("enabled", True):
-            continue
-        mount_id = str(entry.get("id") or entry.get("kind") or "").strip()
-        if not mount_id:
-            failures.append(f"{label}: plugin entry missing `kind`/`id`")
-            continue
-        if mount_id in seen_mounts:
-            failures.append(f"{label}: duplicate mounted plugin id `{mount_id}`")
-        seen_mounts.add(mount_id)
-    if not failures:
-        print(f"[runner ok] {label} ({len(seen_mounts)} mounted plugins)")
-    return failures
 
 
 def validate_compose_stacks(
@@ -167,14 +107,7 @@ def validate_compose_stacks(
             failures.append(
                 f"{compose_path}: plugin-runner service must mount plugin-runner.yaml"
             )
-        web_env = services.get("client-web", {}).get("environment", {})
-        if not web_env.get("SUYORI_CORE_UPSTREAM") or not web_env.get("SUYORI_PLUGIN_RUNNER_UPSTREAM"):
-            failures.append(
-                f"{compose_path}: client-web must set SUYORI_CORE_UPSTREAM and SUYORI_PLUGIN_RUNNER_UPSTREAM"
-            )
-        ops_env = ops_ui.get("environment", {})
-        if not ops_env.get("SUYORI_OPS_UPSTREAM"):
-            failures.append(f"{compose_path}: ops-ui must set SUYORI_OPS_UPSTREAM")
+        failures.extend(check_compose_proxies(str(compose_path), services))
 
         config_dir = stack_dir / "config"
         runner_cfg_path = config_dir / "plugin-runner.yaml"
@@ -185,6 +118,7 @@ def validate_compose_stacks(
                 validate_plugin_runner_config(
                     f"compose/{stack_name}/config/plugin-runner.yaml",
                     yaml.safe_load(runner_cfg_path.read_text(encoding="utf-8")),
+                    yaml.safe_load((config_dir / "server.yaml").read_text(encoding="utf-8")),
                 )
             )
         for filename, schema_name in CONFIG_SCHEMA_MAP.items():
@@ -200,18 +134,14 @@ def validate_compose_stacks(
                         f"{label}: expected server.ha_mode={expected_ha}, got {actual_ha}"
                     )
                 infra = doc.get("infrastructure", {})
-                if expected_ha:
-                    for sub in (*HA_CHECK_SUBSYSTEMS, "outbox_queue"):
-                        if infra.get(sub, {}).get("backend") != "postgres":
-                            failures.append(
-                                f"{label}: HA stack must configure infrastructure.{sub}.backend=postgres"
-                            )
-                else:
-                    for sub in HA_CHECK_SUBSYSTEMS:
-                        if infra.get(sub, {}).get("backend") != "in_memory":
-                            failures.append(
-                                f"{label}: single-node stack expected infrastructure.{sub}.backend=in_memory"
-                            )
+                for sub in (*HA_CHECK_SUBSYSTEMS, "outbox_queue"):
+                    expected = "postgres" if expected_ha or sub == "outbox_queue" else "in_memory"
+                    if infra.get(sub, {}).get("backend") != expected:
+                        failures.append(f"{label}: expected infrastructure.{sub}.backend={expected}")
+                if doc["database"]["postgres"]["tls_mode"] != "verify-full":
+                    failures.append(f"{label}: PostgreSQL certificate verification is required")
+                if "http://localhost:3000" not in doc["server"].get("cors_allowed_origins", []):
+                    failures.append(f"{label}: missing browser origin for Watch Together")
 
     return failures
 
@@ -224,6 +154,7 @@ def validate_kubernetes_manifests(
     k8s_dir = ROOT / "kubernetes" / "base"
 
     found_ops_netpol = False
+    base_runner = None
     for path in sorted(k8s_dir.glob("*.yaml")):
         docs = [d for d in yaml.safe_load_all(path.read_text(encoding="utf-8")) if d is not None]
         if not docs:
@@ -234,6 +165,12 @@ def validate_kubernetes_manifests(
         for doc in docs:
             kind = doc.get("kind")
             if kind == "ConfigMap" and isinstance(doc.get("data"), dict):
+                base_runner = yaml.safe_load(doc["data"].get("plugin-runner.yaml", ""))
+                failures.extend(validate_plugin_runner_config(
+                    path.name,
+                    base_runner,
+                    yaml.safe_load(doc["data"].get("server.yaml", "")),
+                ))
                 for key, schema_name in CONFIG_SCHEMA_MAP.items():
                     if key not in doc["data"]:
                         failures.append(f"kubernetes/base/{path.name}: missing ConfigMap key `{key}`")
@@ -272,6 +209,7 @@ def validate_kubernetes_manifests(
                 failures.append(f"kubernetes/overlays/ha-full/kustomization.yaml: missing resource `{res}`")
 
     found_operator_instance = False
+    operator_plugins = []
     for path in sorted(overlay_dir.glob("*.yaml")):
         docs = [d for d in yaml.safe_load_all(path.read_text(encoding="utf-8")) if d is not None]
         if not docs:
@@ -289,17 +227,23 @@ def validate_kubernetes_manifests(
                         failures.append(
                             "kubernetes/overlays/ha-full/networkpolicy-bridges.yaml: bridges must never access ops port 9090"
                         )
+            elif api_version == "suyori.io/v1alpha1" and kind == "SuyoriPlugin":
+                spec = doc.get("spec", {})
+                operator_plugins.append({"id": spec.get("plugin_id"), "endpoint": spec.get("endpoint")})
             elif api_version == "suyori.io/v1alpha1" and kind == "SuyoriInstance":
                 found_operator_instance = True
                 spec = doc.get("spec", {})
                 if spec.get("ha_mode"):
                     infra = spec.get("infrastructure", {})
-                    for sub in HA_CHECK_SUBSYSTEMS:
+                    for sub in (*HA_CHECK_SUBSYSTEMS, "outbox_queue"):
                         if infra.get(sub, {}).get("backend") == "in_memory":
                             failures.append(
                                 f"kubernetes/overlays/ha-full/{path.name}: SuyoriInstance ha_mode=true forbids {sub}=in_memory"
                             )
 
+    operator_server = {"plugins": operator_plugins}
+    failures.extend(check_server_topology("operator-example.yaml", operator_server))
+    failures.extend(validate_plugin_runner_config("operator-example.yaml", base_runner, operator_server))
     if not found_operator_instance:
         failures.append("kubernetes/overlays/ha-full/operator-example.yaml: missing SuyoriInstance example CRD")
 
@@ -357,11 +301,14 @@ def validate_e2e_configs(
         failures.extend(validate_doc_against_schema(label, doc, schema_name, schemas, registry))
         if filename == "server.yaml" and isinstance(doc, dict):
             failures.extend(check_server_topology(label, doc))
+    stack = yaml.safe_load((ROOT / "e2e/docker-compose.e2e.yml").read_text(encoding="utf-8"))
+    failures.extend(check_compose_proxies("e2e", stack["services"]))
     runner_path = e2e_cfg_dir / "plugin-runner.yaml"
     failures.extend(
         validate_plugin_runner_config(
             "e2e/config/plugin-runner.yaml",
             yaml.safe_load(runner_path.read_text(encoding="utf-8")),
+            yaml.safe_load((e2e_cfg_dir / "server.yaml").read_text(encoding="utf-8")),
         )
     )
     return failures

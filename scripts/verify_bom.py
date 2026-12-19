@@ -13,13 +13,13 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from images import validate_images
 
 ROOT = Path(__file__).resolve().parent.parent
 BOM_PATH = ROOT / "bom" / "v1.yaml"
 
 COMMIT_RE = re.compile(r"^[0-9a-f]{40}$")
 SEMVER_RE = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$")
-IMAGE_REF_RE = re.compile(r"ghcr\.io/suyori-project/([a-z0-9-]+):([0-9A-Za-z._-]+)")
 
 EXPECTED_LICENSES: dict[str, str] = {
     "contracts": "MIT OR Apache-2.0",
@@ -42,6 +42,31 @@ EXPECTED_LICENSES: dict[str, str] = {
     "deploy": "Apache-2.0",
     "operator": "Apache-2.0",
 }
+
+PUBLIC_PLUGINS = (
+    "plugin-enrichment-aniskip",
+    "plugin-identity-oidc",
+    "plugin-indexer-newznab",
+    "plugin-indexer-prowlarr",
+    "plugin-indexer-torznab",
+    "plugin-intel-rules",
+    "plugin-library-anilist",
+    "plugin-library-mal",
+    "plugin-library-simkl",
+    "plugin-library-trakt",
+    "plugin-mapping-ids",
+    "plugin-metadata-anidb",
+    "plugin-metadata-anilist",
+    "plugin-metadata-tmdb",
+    "plugin-metadata-tvdb",
+    "plugin-notify-webhook",
+    "plugin-presence-discord",
+    "plugin-source-http",
+    "plugin-source-nntp",
+    "plugin-storage-local",
+    "plugin-subtitles-opensubtitles",
+)
+EXPECTED_LICENSES.update(dict.fromkeys(PUBLIC_PLUGINS, "AGPL-3.0-or-later"))
 
 ALLOWED_CATEGORIES: set[str] = {
     "contracts",
@@ -67,45 +92,6 @@ ALLOWED_CATEGORIES: set[str] = {
     "plugin-notifications",
     "plugin-presence",
 }
-
-
-def expected_license_for(name: str, category: str) -> str | None:
-    if name in EXPECTED_LICENSES:
-        return EXPECTED_LICENSES[name]
-    if name.startswith("plugin-") or category.startswith("plugin-"):
-        return "AGPL-3.0-or-later"
-    if category == "sdk":
-        return "MIT OR Apache-2.0"
-    if category == "bridge":
-        return "AGPL-3.0-or-later"
-    return None
-
-
-def collect_referenced_images() -> list[tuple[str, str]]:
-    """Collect (relative_path, image_ref) across compose, kubernetes, and charts."""
-    refs: list[tuple[str, str]] = []
-
-    for subdir in ("compose", "kubernetes"):
-        base = ROOT / subdir
-        if not base.is_dir():
-            continue
-        for path in sorted(base.rglob("*.y*ml")):
-            rel = str(path.relative_to(ROOT))
-            text = path.read_text(encoding="utf-8")
-            for match in IMAGE_REF_RE.finditer(text):
-                refs.append((rel, match.group(0)))
-
-    values_path = ROOT / "charts" / "suyori" / "values.yaml"
-    if values_path.is_file():
-        values_doc = yaml.safe_load(values_path.read_text(encoding="utf-8")) or {}
-        chart_doc = yaml.safe_load((ROOT / "charts" / "suyori" / "Chart.yaml").read_text(encoding="utf-8")) or {}
-        image_cfg = values_doc.get("image", {})
-        repo = str(image_cfg.get("repository", "")).strip()
-        tag = str(image_cfg.get("tag", "") or chart_doc.get("appVersion", "")).strip()
-        if repo.startswith("ghcr.io/suyori-project/") and tag:
-            refs.append(("charts/suyori/values.yaml", f"{repo}:{tag}"))
-
-    return refs
 
 
 def verify_remote_commit(name: str, commit: str, token: str | None) -> str | None:
@@ -149,13 +135,14 @@ def verify_bom(check_remote: bool = False) -> list[str]:
         failures.append(f"{BOM_PATH}: invalid SemVer release_train `{release_train}`")
 
     components = doc.get("components")
-    if not isinstance(components, list) or len(components) < 35:
-        failures.append(f"{BOM_PATH}: expected complete public release matrix (>= 35 components)")
+    if not isinstance(components, list):
+        failures.append(f"{BOM_PATH}: components must be a list")
         return failures
 
     seen_names: set[str] = set()
     seen_repos: set[str] = set()
-    bom_images: set[str] = set()
+    bom_images: dict[str, str] = {}
+    revisions: dict[str, str] = {}
     token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
 
     for entry in components:
@@ -177,8 +164,9 @@ def verify_bom(check_remote: bool = False) -> list[str]:
             continue
         seen_names.add(name)
 
-        if name == "workspace":
-            failures.append(f"{BOM_PATH}: private workspace must never appear in public BOM")
+        if name not in EXPECTED_LICENSES:
+            failures.append(f"{BOM_PATH}: unrecognized component in public release matrix")
+            continue
 
         expected_repo = f"https://github.com/suyori-project/{name}"
         if repo != expected_repo or repo in seen_repos:
@@ -196,10 +184,8 @@ def verify_bom(check_remote: bool = False) -> list[str]:
 
         if license_spdx == "UNLICENSED":
             failures.append(f"{BOM_PATH}: component `{name}` must not carry UNLICENSED in public BOM")
-        expected_lic = expected_license_for(name, category)
-        if expected_lic is None:
-            failures.append(f"{BOM_PATH}: component `{name}` has no expected license rule")
-        elif license_spdx != expected_lic:
+        expected_lic = EXPECTED_LICENSES[name]
+        if license_spdx != expected_lic:
             failures.append(
                 f"{BOM_PATH}: component `{name}` license `{license_spdx}` violates policy (expected `{expected_lic}`)"
             )
@@ -212,25 +198,16 @@ def verify_bom(check_remote: bool = False) -> list[str]:
                 if err:
                     failures.append(err)
 
+        if isinstance(commit, str) and COMMIT_RE.fullmatch(commit):
+            revisions[name] = commit
         if image is not None:
-            expected_image = f"ghcr.io/suyori-project/{name}:{version}"
-            if str(image) != expected_image:
-                failures.append(
-                    f"{BOM_PATH}: component `{name}` image `{image}` must match `{expected_image}`"
-                )
-            bom_images.add(str(image))
+            bom_images[name] = str(image)
 
     missing_required = sorted(set(EXPECTED_LICENSES) - seen_names)
     if missing_required:
         failures.append(f"{BOM_PATH}: missing required public components: {', '.join(missing_required)}")
 
-    for rel_path, image_ref in collect_referenced_images():
-        if image_ref not in bom_images:
-            failures.append(
-                f"{rel_path}: image `{image_ref}` is not pinned in bom/v1.yaml"
-            )
-        else:
-            print(f"[bom image ok] {rel_path} -> {image_ref}")
+    failures.extend(validate_images(ROOT, bom_images, revisions))
 
     if not failures:
         remote_note = " (with remote commit verification)" if check_remote else ""

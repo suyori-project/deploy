@@ -27,6 +27,14 @@ plugins:
 
   - kind: mapping_ids
     id: mapping_ids
+    config:
+      dataset_urls:
+        - https://raw.githubusercontent.com/Fribb/anime-lists/e16607d1ebd757222d8368ff7b91bbfb4c03945a/anime-list-full.json
+      cache_dir: "/tmp/suyori-mappings"
+      refresh_interval_secs: 86400
+
+  - kind: enrichment_aniskip
+    id: enrichment_aniskip
 
   - kind: intel_rules
     id: intel_rules
