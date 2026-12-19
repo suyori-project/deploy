@@ -11,7 +11,7 @@ Bundled schemas and validation dependencies:
 
 ## Browser and native tests
 
-The [lockfile](./e2e/tests/package-lock.json) records exact versions. The test container installs Playwright and Playwright Test 1.52.0 and TypeScript 5.9.3 (Apache-2.0), Node type definitions and undici-types (MIT), with optional fsevents (MIT). The Playwright browser image, its browser binaries and the Node.js fixture image retain their upstream licenses.
+The [lockfile](./e2e/tests/package-lock.json) records exact versions. The test container installs Playwright, Playwright Core and Playwright Test 1.66.1, and TypeScript 5.9.3 (Apache-2.0). Node type definitions and undici-types use MIT. The Playwright browser image, its browser binaries and the Node.js fixture image retain their upstream licenses.
 
 The fixture generator uses locally installed FFmpeg, Fontconfig and DejaVu Sans under their respective licenses. It generates test video, audio and a font attachment at runtime. No generated media or font binaries are distributed in this repository.
 

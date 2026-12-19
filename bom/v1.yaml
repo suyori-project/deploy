@@ -82,7 +82,7 @@ components:
 
   - name: client-desktop
     repository: https://github.com/suyori-project/client-desktop
-    commit: 07fcc306fec7e6713b7daf30e4ddc4efe43cdf3f
+    commit: e1792023cca71973e54148285d836d504c9507ad
     version: "0.1.0"
     contract_version: "v1"
     license_spdx: "GPL-3.0-or-later"
