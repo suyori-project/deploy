@@ -35,7 +35,7 @@ compose() {
 
 cleanup() {
   local status=$?
-  if ! compose --profile test down -v --remove-orphans; then
+  if ! compose down -v --remove-orphans; then
     echo "E2E container cleanup failed" >&2
     status=1
   fi

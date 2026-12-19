@@ -56,8 +56,8 @@ components:
   # Core server, clients, diagnostics, bridges, worker, operator, and tooling
   - name: core
     repository: https://github.com/suyori-project/core
-    commit: 97c19afa74b162a6ba0a298da326a30d7da8881f
-    image: ghcr.io/suyori-project/core@sha256:657062b692ddc7d6d038f8c612d88ad22709aa08b6c12fc327d89b62b81982c0
+    commit: 11ba8ee51810a8806ce8c4ec8490667ed22e2cb9
+    image: ghcr.io/suyori-project/core@sha256:6396e0c85afd0e4c7ec9ba68125afef0ad2aa22db4400f266b967a868c61d017
     version: "0.1.0"
     contract_version: "v1"
     license_spdx: "AGPL-3.0-or-later"
@@ -65,7 +65,7 @@ components:
 
   - name: client-core
     repository: https://github.com/suyori-project/client-core
-    commit: fa78225c96d8606befe412bface8c22cebef265a
+    commit: 6530aec9cfef1d864d3f96996b9af1271b4067de
     version: "0.1.0"
     contract_version: "v1"
     license_spdx: "MIT OR Apache-2.0"
@@ -82,7 +82,7 @@ components:
 
   - name: client-desktop
     repository: https://github.com/suyori-project/client-desktop
-    commit: 88541b62890e54ba08863a8587b466a044fb8b40
+    commit: 07fcc306fec7e6713b7daf30e4ddc4efe43cdf3f
     version: "0.1.0"
     contract_version: "v1"
     license_spdx: "GPL-3.0-or-later"
@@ -90,7 +90,7 @@ components:
 
   - name: client-android
     repository: https://github.com/suyori-project/client-android
-    commit: 4f2484b44c4ccc38e5a543c0993b54d0b348d7e3
+    commit: 1570b5fc61f99f728641db059e1439c128610caf
     version: "0.1.0"
     contract_version: "v1"
     license_spdx: "GPL-3.0-or-later"
@@ -122,7 +122,7 @@ components:
 
   - name: operator
     repository: https://github.com/suyori-project/operator
-    commit: 74df92df2be8c40b5817e99794f0064c3ac806a1
+    commit: 7d4f830fa2be8cba4cecccf274a7c5d28d02db1c
     version: "0.1.0"
     contract_version: "v1"
     license_spdx: "Apache-2.0"
