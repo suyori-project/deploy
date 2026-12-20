@@ -15,6 +15,7 @@ spec:
   postgres_secret_ref:
     name: suyori-postgres-secret
     dsn_key: dsn
+    ca_key: ca.crt
     tls_mode: verify-full
   security_secret_ref:
     name: suyori-security-secret

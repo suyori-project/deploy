@@ -5,7 +5,7 @@ import sys
 from typing import TextIO
 
 import yaml
-from services import check_services
+from services import check_services, check_worker
 from topology import check_server_topology, validate_plugin_runner_config
 from validate_deploy import (
     CONFIG_SCHEMA_MAP,
@@ -42,6 +42,8 @@ def check_manifest(stream: TextIO) -> list[str]:
                 found = True
                 if not errors:
                     failures.extend(check_server_topology(label, doc))
+                    namespace = obj["metadata"].get("namespace", "default")
+                    failures.extend(check_worker(doc, namespace, resources))
     if not found:
         failures.append("No server.yaml ConfigMap in the rendered resources")
     return failures

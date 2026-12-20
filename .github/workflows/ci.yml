@@ -8,11 +8,13 @@ on:
 
 jobs:
   validate:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
       - uses: actions/setup-python@v5
         with:
@@ -27,18 +29,54 @@ jobs:
       - name: Validate schemas, HA topologies, and manifests
         run: python3 scripts/validate_deploy.py
 
-      - name: Validate the rendered Suyori configuration
-        shell: bash
-        run: |
-          helm lint charts/suyori
-          helm template verify charts/suyori | python3 scripts/validate_rendered.py
-          kubectl kustomize kubernetes/base | python3 scripts/validate_rendered.py
-          kubectl kustomize kubernetes/overlays/ha-full | python3 scripts/validate_rendered.py
+      - name: Install pinned Helm, kubectl and kubeconform
+        run: bash scripts/ci-tools.sh validate
+
+      - name: Validate Helm and Kustomize with strict Kubernetes schemas
+        run: bash scripts/render.sh
 
       - name: Verify release BOM compatibility and image alignment
         run: |
           python3 scripts/verify_bom.py
           python3 -m unittest discover -s scripts/tests -v
+
+  kubernetes:
+    name: Kubernetes deployment and recovery
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install BOM reader
+        run: python3 -m pip install --no-cache-dir pyyaml
+      - name: Install pinned Kubernetes and Helm tools
+        run: bash scripts/ci-tools.sh kind
+      - name: Run the HA overlay, chart and operator on kind
+        run: python3 -Bu e2e/kind/run.py
+
+  portability:
+    name: TLS backup and restore
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install BOM reader
+        run: python3 -m pip install --no-cache-dir pyyaml
+      - name: Export and restore through the pinned HTTPS gateway
+        run: python3 -Bu e2e/portability.py
 
   e2e:
     name: End-to-End Multi-Container Verification

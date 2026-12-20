@@ -58,8 +58,12 @@ BEGIN
                    AND m.domain = 'movie' AND l.status = 'completed' AND l.score_normalized = 90) THEN
         RAISE EXCEPTION 'Movie history or rating did not survive Show progress';
     END IF;
-    IF EXISTS (SELECT FROM playback_sessions)
-       OR EXISTS (SELECT FROM infra_outbox WHERE completed_at IS NULL) THEN
-        RAISE EXCEPTION 'Incomplete session teardown or pending tracker delivery';
+    IF EXISTS (SELECT FROM playback_sessions) THEN
+        RAISE EXCEPTION 'Playback sessions left after navigation: %',
+            (SELECT count(*) FROM playback_sessions);
+    END IF;
+    IF EXISTS (SELECT FROM infra_outbox WHERE completed_at IS NULL) THEN
+        RAISE EXCEPTION 'Tracker deliveries still pending: %',
+            (SELECT count(*) FROM infra_outbox WHERE completed_at IS NULL);
     END IF;
 END $$;

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { leaveDuringResolution } from "./late-session";
 import {
   details,
   domains,
@@ -11,7 +12,14 @@ import {
 
 type Item = { ref: Reference; metadata: { domain: string } };
 type Shelf = { shelfId: string; items?: Item[]; degraded?: boolean };
-const labels = { anime: "Anime", show: "Shows", movie: "Movies" };
+const labels = { anime: "Anime", show: "Shows", movie: "Movies" } as const;
+const placements = {
+  Home: "home",
+  Anime: "anime_home",
+  Shows: "shows_home",
+  Movies: "movies_home",
+  Discover: "discover",
+};
 const queries = {
   anime: "Tide Almanac",
   show: "Harbor Signal",
@@ -30,8 +38,13 @@ function checkDomain(items: Item[], domain: Domain) {
   return ids;
 }
 
-async function tab(page: Page, name: string) {
-  const response = page.waitForResponse((r) => r.url().endsWith("/GetLayout"));
+async function tab(page: Page, name: keyof typeof placements) {
+  // The initial Home response can arrive after the next tab becomes clickable.
+  const response = page.waitForResponse(
+    (r) =>
+      r.url().endsWith("/GetLayout") &&
+      r.request().postDataJSON()?.placement === placements[name],
+  );
   await page.getByRole("tab", { name, exact: true }).click();
   const result = await response;
   expect(result.status()).toBe(200);
@@ -71,8 +84,10 @@ async function search(page: Page, domain: Domain, query: string) {
   const code = "MEDIA_DOMAIN_" + domain.toUpperCase();
   await expect(page.getByLabel("Filter domain")).toBeDisabled();
   await expect(page.getByLabel("Filter domain")).toHaveValue(code);
-  const response = page.waitForResponse((r) =>
-    r.url().endsWith("/SearchMedia"),
+  const response = page.waitForResponse(
+    (r) =>
+      r.url().endsWith("/SearchMedia") &&
+      r.request().postDataJSON()?.query === query,
   );
   const field = page.getByLabel("Search titles");
   await field.fill(query);
@@ -160,6 +175,19 @@ test("Search, SmartViews, multi-page catalogs and recommendations isolate three 
       page.getByRole("button", { name: "Prequel: The Tide Almanac" }),
     ).toHaveAttribute("data-media-id", ids.anime);
     await page.getByTestId("nav-browse").click();
+  } finally {
+    await alice.context.close();
+  }
+});
+
+test("Navigating away releases a late playback response without opening a player", async ({
+  browser,
+}) => {
+  const alice = await openUser(browser, "alice", true);
+  try {
+    const ids = await titles(alice);
+    await tab(alice.page, "Anime");
+    await leaveDuringResolution(alice.page, ids.anime);
   } finally {
     await alice.context.close();
   }

@@ -73,8 +73,8 @@ components:
 
   - name: client-web
     repository: https://github.com/suyori-project/client-web
-    commit: bf8dc443ebf334eeb78dcc2de7c7734e77140426
-    image: ghcr.io/suyori-project/client-web@sha256:f73f9568443e84531f08d2c50101e27c2cbed2f002f13a2491ed37b1454e1e7f
+    commit: d9cc282d72d0e39b4f8965eac0ccce875c46ad76
+    image: ghcr.io/suyori-project/client-web@sha256:00000f0a34ac0d0502ecbd0a5f83f17a8014fb12c66b23c858046c6f03ce1516
     version: "0.1.0"
     contract_version: "v1"
     license_spdx: "AGPL-3.0-or-later"
@@ -107,7 +107,7 @@ components:
 
   - name: cli
     repository: https://github.com/suyori-project/cli
-    commit: 456280a895eb9d83360139a4bd323314621271b3
+    commit: 78c36f26c5f67f0cdb236a07518b6edf77c8921a
     version: "0.1.0"
     contract_version: "v1"
     license_spdx: "Apache-2.0"
