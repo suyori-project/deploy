@@ -70,6 +70,7 @@ The [browser suite](./e2e/) runs Chromium and Firefox against the pinned service
 
 - `playback` tests two-user isolation, a pending tracker write across a hard restart, rendered subtitles, room synchronization, Firefox remux, version selection, offline replay and cleanup.
 - [`ecosystem`](./e2e/ecosystem/) tests search, SmartViews, catalogs and recommendations across Anime, Show and Movie. It links four trackers over HTTPS callbacks, restarts both replicas with unresolved changes and checks the browser's decisions in PostgreSQL and both affected upstreams. It also compares ranked releases against a second profile and checks the selected payloads with a test-only source service.
+- `provisioning` signs in two viewers in a test directory. It checks role changes and session revocation through both Core replicas, restarts the runner and Core, and checks reactivation and deletion. It uses a private TLS listener and the Python validation dependencies listed above. Provisioning stays disabled in the default stacks.
 - The separate [interop suite](./e2e/interop/) checks Jellyfin and rclone over TLS, signed multipart NNTP playback, durable webhook delivery and consent with a Discord IPC test peer. It uses generated media and local protocol fixtures. It does not check visibility in a signed-in Discord client. Install the Python validation dependencies listed above.
 
 ```bash
@@ -79,6 +80,8 @@ The [browser suite](./e2e/) runs Chromium and Firefox against the pinned service
 E2E_BROWSER=firefox ./e2e/run.sh
 # Run only the multi-provider suite
 E2E_SUITE=ecosystem ./e2e/run.sh
+# Run the directory lifecycle in both browsers
+E2E_SUITE=provisioning ./e2e/run.sh
 # Run both browsers with the optional services
 E2E_SUITE=interop ./e2e/run.sh
 ```

@@ -31,13 +31,18 @@ case "${E2E_SUITE:-both}" in
     E2E_SUITE=ecosystem "$SCRIPT_DIR/run.sh"
     exit 0
     ;;
-  playback|interop) export E2E_CONFIG_DIR=config ;;
+  playback|interop|provisioning) export E2E_CONFIG_DIR=config ;;
   ecosystem) export E2E_CONFIG_DIR=ecosystem ;;
-  *) echo "Expected E2E_SUITE=playback, ecosystem, interop or both" >&2; exit 2 ;;
+  *) echo "Expected E2E_SUITE=playback, ecosystem, interop, provisioning or both" >&2; exit 2 ;;
 esac
 export E2E_SUITE
 export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-suyori-e2e-$E2E_BROWSER-$$}"
-RUNTIME_DIR="$(mktemp -d "$SCRIPT_DIR/.runtime.XXXXXXXX")"
+if [[ "$E2E_SUITE" == provisioning ]]; then
+  # The runner owns private directory records and lock files.
+  RUNTIME_DIR="$(mktemp -d "${TMPDIR:-/tmp}/suyori-directory.XXXXXXXX")"
+else
+  RUNTIME_DIR="$(mktemp -d "$SCRIPT_DIR/.runtime.XXXXXXXX")"
+fi
 export E2E_RUNTIME_DIR="$RUNTIME_DIR"
 
 COMPOSE_FILE_PATH="$SCRIPT_DIR/docker-compose.e2e.yml"
@@ -61,6 +66,10 @@ if [[ "$E2E_SUITE" == interop ]]; then
   E2E_SUITE=ecosystem bash ./prepare.sh "$RUNTIME_DIR"
   bash ./interop/prepare.sh "$RUNTIME_DIR"
   python3 ./interop/stack.py "$RUNTIME_DIR"
+  COMPOSE_FILE_PATH="$RUNTIME_DIR/compose.yml"
+elif [[ "$E2E_SUITE" == provisioning ]]; then
+  E2E_SUITE=ecosystem bash ./prepare.sh "$RUNTIME_DIR"
+  python3 ./provisioning/stack.py "$RUNTIME_DIR"
   COMPOSE_FILE_PATH="$RUNTIME_DIR/compose.yml"
 else
   bash ./prepare.sh "$RUNTIME_DIR"
@@ -151,6 +160,11 @@ restart_replicas() {
   '
   echo "Ready: both web proxies rejected anonymous profile requests after restart"
 }
+
+if [[ "$E2E_SUITE" == provisioning ]]; then
+  source ./provisioning/check.sh
+  exit 0
+fi
 
 if [[ "$E2E_SUITE" == interop ]]; then
   source ./interop/check.sh
