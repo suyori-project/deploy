@@ -11,6 +11,7 @@
     "test:resolution": "playwright test resolution.spec.ts",
     "test:discovery": "playwright test discovery.spec.ts",
     "test:unlink": "playwright test unlink.spec.ts",
+    "test:interop": "playwright test interop.spec.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

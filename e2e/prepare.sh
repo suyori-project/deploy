@@ -6,6 +6,7 @@ mkdir "$runtime"/{secrets,media,state,tls,providers}
 chmod 0777 "$runtime/state"
 
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 \
+  -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign,cRLSign" \
   -nodes -days 2 -subj "/CN=Suyori E2E CA" -out "$runtime/secrets/ca.crt" -keyout "$runtime/ca.key" 2>/dev/null
 openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 \
   -nodes -subj "/CN=postgres" -out "$runtime/server.csr" -keyout "$runtime/tls/server.key" 2>/dev/null

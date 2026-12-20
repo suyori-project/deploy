@@ -32,9 +32,22 @@ The runner loads a [pinned Fribb mapping dataset](https://github.com/Fribb/anime
 
 The [Kustomize base](./kubernetes/base/) expects an external PostgreSQL instance and a `suyori-core-secrets` Secret matching the paths in the [ConfigMap](./kubernetes/base/configmap.yaml). Mount the CA referenced by the DSN. Replace the example hosts, issuer and application IDs, and supply a read-only media volume. The mapping cache uses ephemeral storage by default. Use a network policy provider and restrict access to the ops gateway and monitoring namespaces.
 
-The [HA preview](./kubernetes/overlays/ha-full/) adds optional workloads. Build the bridge revisions in the bill of materials and load their exact local image names on each eligible node (`imagePullPolicy: Never`). The operator example is separate. For transforms, register the worker endpoint in Core, restrict `SUYORI_WORKER_ALLOWED_ORIGINS` to trusted upstream media origins and set `SUYORI_WORKER_PUBLIC_BASE_URL` to the browser origin. Route only `/sessions/` to the worker via `SUYORI_WORKER_UPSTREAM` and disable request logging for signed media URLs. Verify playback and resource limits before enabling transforms for users.
+The [HA preview](./kubernetes/overlays/ha-full/) adds two compatibility bridges and an optional worker. The operator example is separate. For transforms, register the worker endpoint in Core, restrict `SUYORI_WORKER_ALLOWED_ORIGINS` to trusted upstream media origins and set `SUYORI_WORKER_PUBLIC_BASE_URL` to the browser origin. Route only `/sessions/` to the worker via `SUYORI_WORKER_UPSTREAM` and disable request logging for signed media URLs. Verify playback and resource limits before enabling transforms for users.
 
 The [Helm chart](./charts/suyori/) installs Core. Supply the existing Secret, `image.digest`, `config.corsAllowedOrigins` and a separately deployed runner with the configured plugins. `config.pluginRunnerEndpoint` is a base URL. The chart appends each plugin path.
+
+### Optional compatibility bridges
+
+The HA preview runs two replicas each of the [Jellyfin](https://github.com/suyori-project/bridge-jellyfin) and [WebDAV](https://github.com/suyori-project/bridge-webdav) bridges. Use the base if you do not need them. Supply these resources in the `suyori` namespace before applying the preview.
+
+| Resource | Key | Value |
+| --- | --- | --- |
+| ConfigMap `suyori-bridge-settings` | `core-https-origin` | HTTPS origin serving Core's Public API |
+| ConfigMap `suyori-bridge-settings` | `core-ca.crt` | PEM trust bundle for that origin |
+| ConfigMap `suyori-bridge-settings` | `jellyfin-https-origin` | Client-facing HTTPS origin of the Jellyfin bridge |
+| Secret `suyori-jellyfin` | `jellyfin-ticket-key` | Standard base64 text encoding 32 random bytes, shared across replicas |
+
+Terminate TLS at a trusted gateway. The bridge policy admits port 8081 from namespaces labeled `suyori.io/ingress-gateway=true`. Disable logging of credentials, request targets and redirects. Clients must trust the signed media origins and drop bridge credentials on cross-origin redirects. Follow each bridge's instructions for profile login and supported playback features.
 
 ## Verification
 
@@ -57,13 +70,17 @@ The [browser suite](./e2e/) runs Chromium and Firefox against the pinned service
 
 - `playback` tests two-user isolation, a pending tracker write across a hard restart, rendered subtitles, room synchronization, Firefox remux, version selection, offline replay and cleanup.
 - [`ecosystem`](./e2e/ecosystem/) tests search, SmartViews, catalogs and recommendations across Anime, Show and Movie. It links four trackers over HTTPS callbacks, restarts both replicas with unresolved changes and checks the browser's decisions in PostgreSQL and both affected upstreams. It also compares ranked releases against a second profile and checks the selected payloads with a test-only source service.
+- The separate [interop suite](./e2e/interop/) checks Jellyfin and rclone over TLS, signed multipart NNTP playback, durable webhook delivery and consent with a Discord IPC test peer. It uses generated media and local protocol fixtures. It does not check visibility in a signed-in Discord client. Install the Python validation dependencies listed above.
 
 ```bash
+# Run playback and ecosystem
 ./e2e/run.sh
 # Run one browser during development
 E2E_BROWSER=firefox ./e2e/run.sh
 # Run only the multi-provider suite
 E2E_SUITE=ecosystem ./e2e/run.sh
+# Run both browsers with the optional services
+E2E_SUITE=interop ./e2e/run.sh
 ```
 
 The [native suite](./e2e/native/) builds the pinned client-core example, desktop executable and Android Kotlin/UniFFI capability exporter in a temporary directory. It requires the browser suite's host tools, plus curl, Git, stable Rust, JDK 21, Python validation dependencies and an FFmpeg build with libx265 and AAC. Run it on Linux with network access to fetch the pinned sources and build dependencies.

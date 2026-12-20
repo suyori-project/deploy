@@ -142,7 +142,6 @@ def verify_bom(check_remote: bool = False) -> list[str]:
     seen_names: set[str] = set()
     seen_repos: set[str] = set()
     bom_images: dict[str, str] = {}
-    revisions: dict[str, str] = {}
     token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
 
     for entry in components:
@@ -198,8 +197,6 @@ def verify_bom(check_remote: bool = False) -> list[str]:
                 if err:
                     failures.append(err)
 
-        if isinstance(commit, str) and COMMIT_RE.fullmatch(commit):
-            revisions[name] = commit
         if image is not None:
             bom_images[name] = str(image)
 
@@ -207,7 +204,7 @@ def verify_bom(check_remote: bool = False) -> list[str]:
     if missing_required:
         failures.append(f"{BOM_PATH}: missing required public components: {', '.join(missing_required)}")
 
-    failures.extend(validate_images(ROOT, bom_images, revisions))
+    failures.extend(validate_images(ROOT, bom_images))
 
     if not failures:
         remote_note = " (with remote commit verification)" if check_remote else ""

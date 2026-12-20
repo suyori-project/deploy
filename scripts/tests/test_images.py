@@ -31,10 +31,9 @@ class ImageAlignmentTest(unittest.TestCase):
         shutil.copyfile(ROOT / "e2e" / self.stack.name, self.stack)
         components = yaml.safe_load((ROOT / "bom/v1.yaml").read_text())["components"]
         self.images = {c["name"]: c["image"] for c in components if "image" in c}
-        self.revisions = {c["name"]: c["commit"] for c in components if "commit" in c}
 
     def errors(self):
-        return "\n".join(validate_images(self.root, self.images, self.revisions))
+        return "\n".join(validate_images(self.root, self.images))
 
     def test_repository_matches(self):
         self.assertEqual(self.errors(), "")
@@ -78,14 +77,21 @@ class ImageAlignmentTest(unittest.TestCase):
             "deployment-core.yaml references an image outside the BOM", failures
         )
 
-    def test_preview_does_not_pull_local_bridges(self):
-        path = self.root / "kubernetes/overlays/ha-full/deployment-bridge-webdav.yaml"
-        path.write_text(
-            path.read_text().replace(
-                "imagePullPolicy: Never", "imagePullPolicy: Always"
-            )
-        )
-        self.assertIn("must load the local bridge-webdav build", self.errors())
+    def test_bridges_need_published_images(self):
+        for name in ("bridge-jellyfin", "bridge-webdav"):
+            with self.subTest(name=name):
+                image = self.images.pop(name)
+                self.assertIn(f"Missing published image for {name}", self.errors())
+                self.images[name] = image
+                path = self.root / f"kubernetes/overlays/ha-full/deployment-{name}.yaml"
+                source = path.read_text()
+                path.write_text(source.replace(image, "localhost/bridge:latest"))
+                self.assertIn(f"outside the BOM for {name}", self.errors())
+                path.write_text(source.replace("IfNotPresent", "Never"))
+                self.assertIn(
+                    f"must permit pulling the published {name}", self.errors()
+                )
+                path.write_text(source)
 
     def test_helm_digest_drift(self):
         path = self.root / "charts/suyori/values.yaml"

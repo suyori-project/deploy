@@ -160,6 +160,7 @@ export function createIndexFixture({
   secretDir = "/run/secrets",
   baseUrl = "http://e2e-fixtures:4000/gateway",
   defaults = true,
+  news,
   rogueTitles = true,
   rogueIds = false,
 } = {}) {
@@ -213,7 +214,14 @@ export function createIndexFixture({
       found = media.find(query.matches);
     add(p, query.title ? "title" : "id");
     const all = [];
-    if (found)
+    if (news && p === "newznab") {
+      if (found?.domain === "anime" && !query.pack) {
+        const row = release(found, p, 2, false, false, false);
+        row.title = "The.Tide.Almanac.S01E02.360p.H264.AAC.mp4";
+        row.size = news.summary().size;
+        all.push(row);
+      }
+    } else if (found)
       for (const n of query.indices) {
         for (const high of [false, true]) all.push(release(found, p, n, high, false, query.pack));
         if (query.title ? rogueTitles : rogueIds) all.push(release(found, p, n, true, true, query.pack));
@@ -317,8 +325,9 @@ export function createIndexFixture({
         const file = row.guid + (row.index === 1 ? ".torrent" : ".nzb");
         return send(301, "application/octet-stream", "", { Location: prefix + "/files/" + file });
       }
-      add(p, "bytes", row.payload.length);
-      return send(200, row.contentType, row.payload);
+      const payload = news && p === "newznab" ? news.payload() : row.payload;
+      add(p, "bytes", payload.length);
+      return send(200, row.contentType, payload);
     } catch {
       violations++;
       return send(400);
