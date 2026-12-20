@@ -56,8 +56,8 @@ components:
   # Core server, clients, diagnostics, bridges, worker, operator, and tooling
   - name: core
     repository: https://github.com/suyori-project/core
-    commit: 376b2ee50c729b9bd4ded0975571c72e68b4bbd6
-    image: ghcr.io/suyori-project/core@sha256:5409ede3632945191d63319225d9c06c5ee8e32fa1f73f0603e5a33cbe54d4f7
+    commit: 86d933d185bf7e16f10cd7de3871064a078ab5bc
+    image: ghcr.io/suyori-project/core@sha256:3b3874b6bc90764a5cd66e9f5e20ad6457b0fd3c0cd683e53d1e09a0c6ab03e6
     version: "0.1.0"
     contract_version: "v1"
     license_spdx: "AGPL-3.0-or-later"
@@ -73,8 +73,8 @@ components:
 
   - name: client-web
     repository: https://github.com/suyori-project/client-web
-    commit: 35fe7eca7bdd40f4abdd9b902a541c13d44abe5b
-    image: ghcr.io/suyori-project/client-web@sha256:859847529263726d36ce6309c3025802cc1a11fb40db2bf3f9375fd748cf5710
+    commit: bf8dc443ebf334eeb78dcc2de7c7734e77140426
+    image: ghcr.io/suyori-project/client-web@sha256:f73f9568443e84531f08d2c50101e27c2cbed2f002f13a2491ed37b1454e1e7f
     version: "0.1.0"
     contract_version: "v1"
     license_spdx: "AGPL-3.0-or-later"
@@ -98,8 +98,8 @@ components:
 
   - name: ops-ui
     repository: https://github.com/suyori-project/ops-ui
-    commit: f9b6a6eb1b36bd5464938860589a932362892df8
-    image: ghcr.io/suyori-project/ops-ui@sha256:46deaedbb71d30211677598690b37a0ba4dd68c092ab355588a41a9190ba262d
+    commit: cdc9a18eaf488dac62cd1d5675ee7acb726e99fd
+    image: ghcr.io/suyori-project/ops-ui@sha256:e69d7f09ba7432084d5289de8ea8153790e93f5ee208927763aafd9c503fe558
     version: "0.1.0"
     contract_version: "v1"
     license_spdx: "AGPL-3.0-or-later"
@@ -107,7 +107,7 @@ components:
 
   - name: cli
     repository: https://github.com/suyori-project/cli
-    commit: a955ad0591368f381b33e08805cc5733ed152104
+    commit: 456280a895eb9d83360139a4bd323314621271b3
     version: "0.1.0"
     contract_version: "v1"
     license_spdx: "Apache-2.0"
@@ -122,7 +122,8 @@ components:
 
   - name: operator
     repository: https://github.com/suyori-project/operator
-    commit: f57c3414e855ed2695b965d23a1a1227a87c9ddb
+    commit: 70ef1053f88dc828f3c745d08b620af38654517d
+    image: ghcr.io/suyori-project/operator@sha256:c94b371726e9ede6375787f077ea6e7239438320e636770bd4d21eaddada9c1e
     version: "0.1.0"
     contract_version: "v1"
     license_spdx: "Apache-2.0"
@@ -157,8 +158,8 @@ components:
 
   - name: plugin-runner
     repository: https://github.com/suyori-project/plugin-runner
-    commit: 2da6d7a370113eb9b87c0402ffa54741be5e9d5d
-    image: ghcr.io/suyori-project/plugin-runner@sha256:d6e8a47c3f64cfa6db7baac49eed83cb227d7c6cb31a2dd09b3e09d67f4f1608
+    commit: 9c95945b899a4b5cf217a8af9103ed754017d616
+    image: ghcr.io/suyori-project/plugin-runner@sha256:e4347718635842b7a0552da6c280134720deec12a303247fcd9d946d20d6d0c9
     version: "0.1.0"
     contract_version: "v1"
     license_spdx: "AGPL-3.0-or-later"
@@ -167,7 +168,7 @@ components:
   # Public official plugins (21)
   - name: plugin-identity-oidc
     repository: https://github.com/suyori-project/plugin-identity-oidc
-    commit: 52c38d3fb0c62d44bc412f640ba46dcb0dec4b05
+    commit: 6f9448c6e5238d7355240b97e09cee1a1e75edf1
     version: "0.1.0"
     contract_version: "v1"
     license_spdx: "AGPL-3.0-or-later"

@@ -2,7 +2,10 @@
 set -euo pipefail
 runtime="$1"
 test -d "$runtime"
-mkdir "$runtime"/{secrets,media,state,tls,providers}
+# The outer mktemp directory stays private. Container UIDs must be able to
+# traverse the specific read-only mounts even with a restrictive host umask.
+mkdir "$runtime"/{secrets,state}
+mkdir -m 0755 "$runtime"/{media,tls,providers}
 chmod 0777 "$runtime/state"
 
 openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 \
@@ -14,7 +17,7 @@ printf 'subjectAltName=DNS:postgres\nextendedKeyUsage=serverAuth\n' > "$runtime/
 openssl x509 -req -in "$runtime/server.csr" -days 1 -extfile "$runtime/ext" \
   -CA "$runtime/secrets/ca.crt" -CAkey "$runtime/ca.key" -CAcreateserial -out "$runtime/tls/server.crt" 2>/dev/null
 
-mkdir "$runtime/web"
+mkdir -m 0755 "$runtime/web"
 cp ./auth.conf "$runtime/web/auth.conf"
 openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 \
   -nodes -subj "/CN=client-web" -out "$runtime/web.csr" -keyout "$runtime/web/web.key" 2>/dev/null

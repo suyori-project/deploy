@@ -30,7 +30,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: client-web
-          image: ghcr.io/suyori-project/client-web@sha256:859847529263726d36ce6309c3025802cc1a11fb40db2bf3f9375fd748cf5710
+          image: ghcr.io/suyori-project/client-web@sha256:f73f9568443e84531f08d2c50101e27c2cbed2f002f13a2491ed37b1454e1e7f
           env:
             - name: SUYORI_WORKER_UPSTREAM
               value: "suyori-worker-ffmpeg.suyori.svc.cluster.local:8081"

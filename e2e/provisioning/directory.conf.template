@@ -1,0 +1,18 @@
+# The test network terminates directory TLS on its own listener.
+server {
+    listen 9443 ssl;
+    ssl_certificate     /etc/suyori-test/web.crt;
+    ssl_certificate_key /etc/suyori-test/web.key;
+    access_log off;
+    error_log /dev/null;
+    resolver ${NGINX_LOCAL_RESOLVERS} valid=5s;
+    location /scim/v2/ {
+        set $directory_core "${SUYORI_CORE_UPSTREAM}";
+        proxy_pass http://$directory_core;
+        proxy_http_version 1.1;
+        proxy_next_upstream off;
+        proxy_request_buffering off;
+        proxy_buffering off;
+    }
+    location / { return 404; }
+}
