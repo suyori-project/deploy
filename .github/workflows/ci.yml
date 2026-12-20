@@ -57,5 +57,37 @@ jobs:
       - name: Run Chromium and Firefox against the pinned images
         run: ./e2e/run.sh
 
+  native:
+    name: Native session and playback
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install native test dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            cmake ffmpeg fontconfig fonts-dejavu-core libwayland-dev libxkbcommon-dev openssl pkg-config
+          python3 -m pip install --no-cache-dir pyyaml jsonschema referencing
+
+      - name: Verify client-core and both native capability exports
+        run: ./e2e/native/run.sh
+
   hygiene:
     uses: suyori-project/.github/.github/workflows/reusable-public-hygiene.yml@main

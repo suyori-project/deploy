@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@playwright/test": "1.52.0"
+    "@playwright/test": "1.66.1"
   },
   "devDependencies": {
     "@types/node": "22.20.8",

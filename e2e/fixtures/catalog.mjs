@@ -32,11 +32,15 @@ export const CATALOG = {
       nodes: [
         { episode: 1, airingAt: 1695996000 },
         { episode: 2, airingAt: 1696600800 },
+        { episode: 3, airingAt: 1697205600 },
+        { episode: 4, airingAt: 1697810400 },
       ],
     },
     streamingEpisodes: [
       { title: "Episode 1 - The Journey's End" },
       { title: "Episode 2 - It Didn't Have to Be Magic" },
+      { title: "Episode 3 - Fixture Three" },
+      { title: "Episode 4 - Fixture Four" },
     ],
   },
   166240: {

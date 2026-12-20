@@ -1,6 +1,6 @@
 # Suyori deployments
 
-Choose a [Compose stack](#compose), a [Kustomize base or Helm chart](#kubernetes), or the [isolated browser tests](#verification).
+Choose a [Compose stack](#compose), a [Kustomize base or Helm chart](#kubernetes), or the [isolated browser and native tests](#verification).
 The [bill of materials](./bom/v1.yaml) records the source revisions, licenses and published image digests used by these examples.
 These are development snapshots. See the [integration checks](https://github.com/suyori-project/deploy/issues/4) and [operator documentation](https://github.com/suyori-project/docs) for coverage and configuration.
 
@@ -38,7 +38,7 @@ The [Helm chart](./charts/suyori/) installs Core. Supply the existing Secret, `i
 
 ## Verification
 
-The validation tools use Python 3, PyYAML, jsonschema, referencing and yamllint. The [schemas](./schemas/v1/) come from [contracts](https://github.com/suyori-project/contracts).
+The validation tools use Python 3.11 or newer, PyYAML, jsonschema, referencing and yamllint. The [schemas](./schemas/v1/) come from [contracts](https://github.com/suyori-project/contracts).
 
 ```bash
 yamllint .
@@ -60,5 +60,15 @@ The [browser suite](./e2e/) runs the pinned services against PostgreSQL with tem
 # Run one browser during development
 E2E_BROWSER=firefox ./e2e/run.sh
 ```
+
+The [native suite](./e2e/native/) builds the pinned client-core example, desktop executable and Android Kotlin/UniFFI capability exporter in a temporary directory. It requires the browser suite's host tools, plus curl, Git, stable Rust, JDK 21, Python validation dependencies and an FFmpeg build with libx265 and AAC. Run it on Linux with network access to fetch the pinned sources and build dependencies.
+
+```bash
+./e2e/native/run.sh
+```
+
+The test uses a temporary CA, loopback ports and a dedicated database. It signs in with OIDC and PKCE, restores credentials, replays offline progress, waits for a real bearer expiry and checks revocation after logout. It asks Core to select a stream for a generated 10-bit HEVC Matroska file with embedded ASS subtitles. Both clients must negotiate direct playback with no worker transform requests.
+
+The Android export uses a specified HEVC Main 10 decoder profile. For actual device and display playback checks, see [Android](https://github.com/suyori-project/client-android) and [desktop](https://github.com/suyori-project/client-desktop).
 
 See the [contribution guide](https://github.com/suyori-project/.github/blob/main/CONTRIBUTING.md). This repository is licensed under Apache-2.0.
