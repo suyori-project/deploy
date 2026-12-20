@@ -31,17 +31,18 @@ case "${E2E_SUITE:-both}" in
     E2E_SUITE=ecosystem "$SCRIPT_DIR/run.sh"
     exit 0
     ;;
-  playback) export E2E_CONFIG_DIR=config ;;
+  playback|interop) export E2E_CONFIG_DIR=config ;;
   ecosystem) export E2E_CONFIG_DIR=ecosystem ;;
-  *) echo "Expected E2E_SUITE=playback, ecosystem or both" >&2; exit 2 ;;
+  *) echo "Expected E2E_SUITE=playback, ecosystem, interop or both" >&2; exit 2 ;;
 esac
 export E2E_SUITE
 export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-suyori-e2e-$E2E_BROWSER-$$}"
 RUNTIME_DIR="$(mktemp -d "$SCRIPT_DIR/.runtime.XXXXXXXX")"
 export E2E_RUNTIME_DIR="$RUNTIME_DIR"
 
+COMPOSE_FILE_PATH="$SCRIPT_DIR/docker-compose.e2e.yml"
 compose() {
-  "${COMPOSE[@]}" -f "$SCRIPT_DIR/docker-compose.e2e.yml" "$@"
+  "${COMPOSE[@]}" -f "$COMPOSE_FILE_PATH" "$@"
 }
 
 cleanup() {
@@ -56,7 +57,14 @@ cleanup() {
 trap cleanup EXIT
 
 echo "=== Preparing ephemeral E2E secrets and media fixture ==="
-bash ./prepare.sh "$RUNTIME_DIR"
+if [[ "$E2E_SUITE" == interop ]]; then
+  E2E_SUITE=ecosystem bash ./prepare.sh "$RUNTIME_DIR"
+  bash ./interop/prepare.sh "$RUNTIME_DIR"
+  python3 ./interop/stack.py "$RUNTIME_DIR"
+  COMPOSE_FILE_PATH="$RUNTIME_DIR/compose.yml"
+else
+  bash ./prepare.sh "$RUNTIME_DIR"
+fi
 
 wait_for_url() {
   local label="$1" url="$2"
@@ -105,6 +113,14 @@ ecosystem_sql() {
 
 restart_replicas() {
   compose kill -s SIGKILL core core-peer
+  if [[ "$E2E_SUITE" == interop ]]; then
+    # Bind the IPC plugin only after OIDC has established the real owner.
+    local profile
+    profile=$(sql "SELECT DISTINCT profile_id FROM library_entries")
+    python3 ./interop/stack.py "$RUNTIME_DIR" "${profile//$'\r'/}"
+    compose restart plugin-runner
+    wait_for_url "plugin-runner (bound)" "http://plugin-runner:50051/healthz"
+  fi
   compose start core core-peer
   wait_for_url "core (post-restart)" "http://core:8080/readyz"
   wait_for_url "core-peer (post-restart)" "http://core-peer:8080/readyz"
@@ -135,6 +151,11 @@ restart_replicas() {
   '
   echo "Ready: both web proxies rejected anonymous profile requests after restart"
 }
+
+if [[ "$E2E_SUITE" == interop ]]; then
+  source ./interop/check.sh
+  exit 0
+fi
 
 if [[ "$E2E_SUITE" == ecosystem ]]; then
   echo "=== Verifying tracker import, OAuth and review in $E2E_BROWSER ==="

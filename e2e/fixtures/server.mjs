@@ -20,7 +20,8 @@ const multi = process.env.E2E_SUITE === "ecosystem";
 const redirectUri = multi ? "https://client-web:8443/auth/tracker/callback" : undefined;
 const anilist = createAniListFixture({ empty: multi, redirectUri });
 const anime = createAnimeFixture({ origin: "http://127.0.0.1:4000" });
-const ecosystem = multi ? createEcosystem(redirectUri) : undefined;
+const interop = process.env.E2E_INTEROP === "1" ? await (await import("./interop.mjs")).startInterop() : null;
+const ecosystem = multi ? createEcosystem(redirectUri, interop?.news) : undefined;
 
 function readBody(req) {
   return new Promise((resolve, reject) => {
@@ -39,6 +40,7 @@ const server = http.createServer(async (req, res) => {
       res.end(JSON.stringify({ ok: true }));
       return;
     }
+    if (interop?.handle(req, res, url)) return;
     if (ecosystem?.metadata.handle(req, res)) return;
     const bytes = await readBody(req);
     if (ecosystem?.binary(req, res, url, bytes)) return;
@@ -62,7 +64,8 @@ server.listen(PORT, "0.0.0.0", () => {
 });
 
 for (const signal of ["SIGTERM", "SIGINT"]) {
-  process.on(signal, () => {
+  process.on(signal, async () => {
+    await interop?.close();
     server.close(() => process.exit(0));
     setTimeout(() => process.exit(0), 1000).unref();
   });

@@ -30,7 +30,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: worker-ffmpeg
-          image: ghcr.io/suyori-project/worker-ffmpeg@sha256:696a8863a8ae1cc00e45b5efc4d811fedd10b27548726c5766964da55eeccecf
+          image: ghcr.io/suyori-project/worker-ffmpeg@sha256:1ba45ef363b3b1c69a7a20b9bb91d2c16058f56acfab7dc931fc41fdc58fc8fb
           env:
             - name: SUYORI_LISTEN_ADDR
               value: "0.0.0.0:8081"

@@ -5,8 +5,9 @@ from pathlib import Path
 
 import yaml
 
-RUNTIME_IMAGES = {"client-web", "core", "ops-ui", "plugin-runner", "worker-ffmpeg"}
-SOURCE_BUILDS = {"bridge-jellyfin", "bridge-webdav"}
+BASE_IMAGES = {"client-web", "core", "ops-ui", "plugin-runner", "worker-ffmpeg"}
+BRIDGES = {"bridge-jellyfin", "bridge-webdav"}
+RUNTIME_IMAGES = BASE_IMAGES | BRIDGES
 REGISTRY = "ghcr.io/suyori-project/"
 ALIASES = {
     "core-peer": "core",
@@ -20,7 +21,7 @@ def verify_stacks(root: Path, published: dict[str, str]) -> list[str]:
     failures = []
     common = {"client-web", "plugin-runner", "ops-ui"}
     stacks = {
-        "e2e/docker-compose.e2e.yml": RUNTIME_IMAGES | {"core-peer", "client-peer"},
+        "e2e/docker-compose.e2e.yml": BASE_IMAGES | {"core-peer", "client-peer"},
         "compose/single-node/docker-compose.yml": common | {"core"},
         "compose/ha-postgres/docker-compose.yml": common | {"core-1", "core-2"},
     }
@@ -44,9 +45,7 @@ def verify_stacks(root: Path, published: dict[str, str]) -> list[str]:
     return failures
 
 
-def verify_kubernetes(
-    root: Path, published: dict[str, str], revisions: dict[str, str]
-) -> list[str]:
+def verify_kubernetes(root: Path, published: dict[str, str]) -> list[str]:
     failures = []
     for path in sorted((root / "kubernetes").rglob("*.y*ml")):
         for doc in yaml.safe_load_all(path.read_text(encoding="utf-8")):
@@ -66,20 +65,13 @@ def verify_kubernetes(
                 name = container["name"]
                 image = container.get("image") or ""
                 expected = published.get(name)
-                if (
-                    name in SOURCE_BUILDS
-                    and name in revisions
-                    and not expected
-                    and path.parent == root / "kubernetes/overlays/ha-full"
-                ):
-                    expected = (
-                        f"localhost/suyori-project/{name}:sha-{revisions[name][:7]}"
+                if name in BRIDGES and container.get("imagePullPolicy") == "Never":
+                    failures.append(
+                        f"{path.name} must permit pulling the published {name} image"
                     )
-                    if container.get("imagePullPolicy") != "Never":
-                        failures.append(f"{path.name} must load the local {name} build")
                 if (
                     not expected
-                    and name not in SOURCE_BUILDS | RUNTIME_IMAGES
+                    and name not in RUNTIME_IMAGES
                     and not image.startswith(REGISTRY)
                 ):
                     continue
@@ -90,9 +82,7 @@ def verify_kubernetes(
     return failures
 
 
-def validate_images(
-    root: Path, published: dict[str, str], revisions: dict[str, str]
-) -> list[str]:
+def validate_images(root: Path, published: dict[str, str]) -> list[str]:
     failures = []
     for name, image in published.items():
         if not re.fullmatch(
@@ -104,7 +94,7 @@ def validate_images(
     for name in sorted(RUNTIME_IMAGES - published.keys()):
         failures.append(f"Missing published image for {name} in bom/v1.yaml")
     failures.extend(verify_stacks(root, published))
-    failures.extend(verify_kubernetes(root, published, revisions))
+    failures.extend(verify_kubernetes(root, published))
     chart = root / "charts" / "suyori" / "values.yaml"
     cfg = yaml.safe_load(chart.read_text(encoding="utf-8"))["image"]
     if f"{cfg['repository']}@{cfg.get('digest', '')}" != published.get("core"):

@@ -25,21 +25,37 @@ spec:
         runAsNonRoot: true
         runAsUser: 65532
         runAsGroup: 65532
+        fsGroup: 65532
         seccompProfile:
           type: RuntimeDefault
       containers:
         - name: bridge-webdav
-          image: localhost/suyori-project/bridge-webdav:sha-31c7ea1
-          imagePullPolicy: Never
+          image: ghcr.io/suyori-project/bridge-webdav@sha256:bf042a4541daf42e10dc26821f89c27bda87b578bfa091c693fd81ad51f590c7
+          imagePullPolicy: IfNotPresent
           env:
             - name: SUYORI_LISTEN_ADDR
               value: "0.0.0.0:8081"
             - name: SUYORI_CORE_API_URL
-              value: "http://suyori-core-public.suyori.svc.cluster.local:8080"
+              valueFrom:
+                configMapKeyRef:
+                  name: suyori-bridge-settings
+                  key: core-https-origin
+            - name: SUYORI_CORE_CA_FILE
+              value: "file:///etc/suyori/core-ca.crt"
           ports:
             - name: http
               containerPort: 8081
               protocol: TCP
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 15
+            timeoutSeconds: 8
+          volumeMounts:
+            - name: trust
+              mountPath: /etc/suyori
+              readOnly: true
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -52,6 +68,13 @@ spec:
             limits:
               cpu: 500m
               memory: 256Mi
+      volumes:
+        - name: trust
+          configMap:
+            name: suyori-bridge-settings
+            items:
+              - key: core-ca.crt
+                path: core-ca.crt
 ---
 apiVersion: v1
 kind: Service

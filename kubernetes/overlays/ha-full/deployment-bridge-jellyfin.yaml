@@ -25,23 +25,49 @@ spec:
         runAsNonRoot: true
         runAsUser: 65532
         runAsGroup: 65532
+        fsGroup: 65532
         seccompProfile:
           type: RuntimeDefault
       containers:
         - name: bridge-jellyfin
-          image: localhost/suyori-project/bridge-jellyfin:sha-cada920
-          imagePullPolicy: Never
+          image: ghcr.io/suyori-project/bridge-jellyfin@sha256:a4864108a16ee1e8a58cccabfacfb56deb705e3778ea143d3e5f53e275477c27
+          imagePullPolicy: IfNotPresent
           env:
             - name: SUYORI_LISTEN_ADDR
               value: "0.0.0.0:8081"
             - name: SUYORI_CORE_API_URL
-              value: "http://suyori-core-public.suyori.svc.cluster.local:8080"
+              valueFrom:
+                configMapKeyRef:
+                  name: suyori-bridge-settings
+                  key: core-https-origin
+            - name: SUYORI_CORE_CA_FILE
+              value: "file:///etc/suyori/core-ca.crt"
+            - name: SUYORI_BRIDGE_PUBLIC_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: suyori-bridge-settings
+                  key: jellyfin-https-origin
+            - name: SUYORI_JELLYFIN_KEY_FILE
+              value: "file:///run/secrets/jellyfin-ticket-key"
             - name: SUYORI_BRIDGE_SERVER_NAME
               value: "Suyori"
           ports:
             - name: http
               containerPort: 8081
               protocol: TCP
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 15
+            timeoutSeconds: 8
+          volumeMounts:
+            - name: trust
+              mountPath: /etc/suyori
+              readOnly: true
+            - name: ticket
+              mountPath: /run/secrets
+              readOnly: true
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -54,6 +80,20 @@ spec:
             limits:
               cpu: 500m
               memory: 256Mi
+      volumes:
+        - name: trust
+          configMap:
+            name: suyori-bridge-settings
+            items:
+              - key: core-ca.crt
+                path: core-ca.crt
+        - name: ticket
+          secret:
+            secretName: suyori-jellyfin
+            defaultMode: 288  # 0440
+            items:
+              - key: jellyfin-ticket-key
+                path: jellyfin-ticket-key
 ---
 apiVersion: v1
 kind: Service

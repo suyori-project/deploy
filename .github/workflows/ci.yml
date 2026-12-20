@@ -57,6 +57,29 @@ jobs:
       - name: Run Chromium and Firefox against the pinned images
         run: ./e2e/run.sh
 
+  interop:
+    name: Bridge, NNTP and social integration
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install fixture and schema dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg openssl
+          python3 -m pip install --no-cache-dir pyyaml jsonschema referencing
+
+      - name: Verify the bridges and opt-in services with both browsers
+        run: E2E_SUITE=interop ./e2e/run.sh
+
   native:
     name: Native session and playback
     runs-on: ubuntu-24.04

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { chown, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
   expect,
@@ -82,7 +83,22 @@ export async function openUser(
   await page.goto(origin);
   if (!restore) {
     await page.getByTestId("login-oidc-button").click();
+    const grants = process.env.E2E_BRIDGE_DIR;
+    const login = grants
+      ? page.waitForResponse((r) =>
+          r.url().endsWith("/suyori.api.v1.AuthService/FinishLogin"),
+        )
+      : undefined;
     await page.getByTestId("oidc-login-" + who).click();
+    if (login && grants) {
+      const { tokens } = await (await login).json();
+      if (!tokens?.accessToken) throw new Error("Missing bridge credential");
+      // A disposable volume is shared only with the client probe. Browser
+      // cookies and refresh credentials never authorize the bridges.
+      const file = path.join(grants, who);
+      await writeFile(file, tokens.accessToken, { mode: 0o600, flag: "wx" });
+      await chown(file, 65532, 65532);
+    }
   }
   await expect(page.getByTestId("user-display-name")).toContainText(
     who === "alice" ? "Alice Operator" : "Bob Member",

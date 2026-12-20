@@ -1,28 +1,24 @@
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
-  name: suyori-core-bridges-public-only
+  name: suyori-bridges-ingress
   namespace: suyori
   labels:
     app.kubernetes.io/part-of: suyori
-    app.kubernetes.io/component: core
 spec:
   podSelector:
     matchLabels:
-      app.kubernetes.io/name: suyori-core
-      app.kubernetes.io/component: core
-  policyTypes:
-    - Ingress
+      app.kubernetes.io/part-of: suyori
+    matchExpressions:
+      - key: app.kubernetes.io/component
+        operator: In
+        values: [bridge-jellyfin, bridge-webdav]
+  policyTypes: [Ingress]
   ingress:
-    # Stateless compatibility bridges may reach only the Public Client API port (8080),
-    # never the isolated OpsService management port (9090).
-    - ports:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              suyori.io/ingress-gateway: "true"
+      ports:
         - protocol: TCP
-          port: 8080
-      from:
-        - podSelector:
-            matchLabels:
-              app.kubernetes.io/component: bridge-jellyfin
-        - podSelector:
-            matchLabels:
-              app.kubernetes.io/component: bridge-webdav
+          port: 8081
