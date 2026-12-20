@@ -9,3 +9,22 @@ resources:
   - deployment-bridge-jellyfin.yaml
   - deployment-bridge-webdav.yaml
   - networkpolicy-bridges.yaml
+
+# Extend only the HA copy of the structured YAML stored in the ConfigMap.
+replacements:
+  - sourceValue: http://suyori-worker-ffmpeg.suyori.svc.cluster.local:8081
+    targets:
+      - select:
+          kind: ConfigMap
+          name: suyori-core-config
+        fieldPaths: ["data.[server.yaml].plugins.[id=worker_ffmpeg].endpoint"]
+        options:
+          create: true
+  - sourceValue: playback_transform
+    targets:
+      - select:
+          kind: ConfigMap
+          name: suyori-core-config
+        fieldPaths: ["data.[server.yaml].plugins.[id=worker_ffmpeg].categories.0"]
+        options:
+          create: true

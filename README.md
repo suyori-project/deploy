@@ -32,13 +32,15 @@ The runner loads a [pinned Fribb mapping dataset](https://github.com/Fribb/anime
 
 The [Kustomize base](./kubernetes/base/) expects an external PostgreSQL instance and a `suyori-core-secrets` Secret matching the paths in the [ConfigMap](./kubernetes/base/configmap.yaml). Mount the CA referenced by the DSN. Replace the example hosts, issuer and application IDs, and supply a read-only media volume. The mapping cache uses ephemeral storage by default. Use a network policy provider and restrict access to the ops gateway and monitoring namespaces.
 
-The [HA preview](./kubernetes/overlays/ha-full/) adds two compatibility bridges and an optional worker. The operator example is separate. For transforms, register the worker endpoint in Core, restrict `SUYORI_WORKER_ALLOWED_ORIGINS` to trusted upstream media origins and set `SUYORI_WORKER_PUBLIC_BASE_URL` to the browser origin. Route only `/sessions/` to the worker via `SUYORI_WORKER_UPSTREAM` and disable request logging for signed media URLs. Verify playback and resource limits before enabling transforms for users.
+The [HA overlay](./kubernetes/overlays/ha-full/) adds both bridges and registers the FFmpeg worker with Core. Render with kubectl 1.36.4 (Kustomize 5.8.1) or a compatible version that supports replacements in embedded YAML. Set `SUYORI_WORKER_PUBLIC_BASE_URL` to the browser origin and restrict `SUYORI_WORKER_ALLOWED_ORIGINS` to trusted media origins. Route only `/sessions/` to the worker through the web proxy and disable request logging for signed URLs. Hardware acceleration and full video transcodes are off by default.
 
-The [Helm chart](./charts/suyori/) installs Core. Supply the existing Secret, `image.digest`, `config.corsAllowedOrigins` and a separately deployed runner with the configured plugins. `config.pluginRunnerEndpoint` is a base URL. The chart appends each plugin path.
+The [Helm chart](./charts/suyori/) installs Core with two replicas and an internal Ops Service. Supply an existing Secret and set `config.corsAllowedOrigins`. Point `config.pluginRunnerEndpoint` at a separately deployed runner. The chart appends each plugin path. Keep the Ops port distinct from the public port and allow monitoring only from the configured namespace.
+
+The [operator example](./kubernetes/overlays/ha-full/operator-example.yaml) replaces the static Core Deployment. Install the matching [controller and CRDs](https://github.com/suyori-project/operator) first. Provide `suyori-postgres-secret` with `dsn` and `ca.crt`, and `suyori-security-secret` with `token-kek` and `session-signing-key`. The DSN must reference the mounted CA at `/run/secrets/postgres/ca.crt`. Keep the runner and worker available at the endpoints in the example. Avoid running both Core controllers against overlapping pod selectors.
 
 ### Optional compatibility bridges
 
-The HA preview runs two replicas each of the [Jellyfin](https://github.com/suyori-project/bridge-jellyfin) and [WebDAV](https://github.com/suyori-project/bridge-webdav) bridges. Use the base if you do not need them. Supply these resources in the `suyori` namespace before applying the preview.
+The HA overlay runs two replicas each of the [Jellyfin](https://github.com/suyori-project/bridge-jellyfin) and [WebDAV](https://github.com/suyori-project/bridge-webdav) bridges. Use the base if you do not need them. Supply these resources in the `suyori` namespace before applying the overlay.
 
 | Resource | Key | Value |
 | --- | --- | --- |
@@ -58,13 +60,25 @@ yamllint .
 python3 scripts/validate_deploy.py
 python3 scripts/verify_bom.py
 python3 -m unittest discover -s scripts/tests -v
-helm lint charts/suyori
-helm template verify charts/suyori | python3 scripts/validate_rendered.py
-kubectl kustomize kubernetes/base | python3 scripts/validate_rendered.py
-kubectl kustomize kubernetes/overlays/ha-full | python3 scripts/validate_rendered.py
+bash scripts/render.sh
 ```
 
-Use `python3 scripts/verify_bom.py --check-remote` for GitHub commit lookups and `python3 scripts/verify_images.py` with Skopeo and the GitHub CLI for manifest digest, platform and build provenance checks. Rendering validates configuration. Check cluster readiness, network isolation and persistent storage separately.
+Use `python3 scripts/verify_bom.py --check-remote` for GitHub commit lookups and `python3 scripts/verify_images.py` with Skopeo and the GitHub CLI for manifest digest, platform and build provenance checks. The rendering check uses Helm 3, kubectl and kubeconform with strict Kubernetes 1.36.4 schemas. See [the CI installer](./scripts/ci-tools.sh) for tested versions.
+
+### Cluster and restore checks
+
+Run these on a Linux host with Git, OpenSSL, Python, the validation tools and Docker. The cluster test also needs kind. Set `CONTAINER_RUNTIME=podman` for Podman with kind's rootless prerequisites.
+
+```bash
+python3 -Bu e2e/kind/run.py
+python3 -Bu e2e/portability.py
+```
+
+The [cluster test](./e2e/kind/) uses a new single-node cluster, an isolated kubeconfig and temporary credentials. It checks the HA overlay, a Helm release and the separate operator example. It also tests which clients can reach each port and checks that a replacement Core pod detects a worker outage and recovery. Test your own network policy provider, storage and multi-node failover before production use.
+
+The [restore test](./e2e/portability.py) builds the CLI at the BOM revision. It replaces only its own disposable PostgreSQL volume. It exports over TLS, verifies the archive, dry-runs the import, compares the restored export byte for byte and replays it after restart. This checks a viewer's portable data. A full database restore requires a separate backup.
+
+### Browser and native checks
 
 The [browser suite](./e2e/) runs Chromium and Firefox against the pinned services, two Core replicas, PostgreSQL over TLS and isolated provider fixtures. Each suite starts with fresh credentials, media and database state. Use Docker Compose or Podman Compose, OpenSSL, Python 3, FFmpeg with AV1, Opus, H.264 and AAC encoders, ffprobe, Fontconfig and DejaVu Sans.
 

@@ -1,4 +1,15 @@
-{{- if .Values.networkPolicy.enabled }}
+{{- if not .Values.networkPolicy.enabled }}
+{{- fail "NetworkPolicy is required to isolate the Ops listener" }}
+{{- end }}
+{{- if eq (int .Values.service.publicPort) (int .Values.service.opsPort) }}
+{{- fail "Public and Ops listeners require different ports" }}
+{{- end }}
+{{- if and (gt (int .Values.replicaCount) 1) (not .Values.config.haMode) }}
+{{- fail "Multiple replicas require HA mode" }}
+{{- end }}
+{{- if not (regexMatch "^sha256:[a-f0-9]{64}$" .Values.image.digest) }}
+{{- fail "Set image.digest to a full SHA-256 digest" }}
+{{- end }}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -32,4 +43,3 @@ spec:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: {{ .Values.networkPolicy.monitoringNamespaceName }}
-{{- end }}

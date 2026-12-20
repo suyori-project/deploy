@@ -91,7 +91,7 @@ def validate_images(root: Path, published: dict[str, str]) -> list[str]:
             failures.append(
                 f"Invalid immutable image reference for {name} in bom/v1.yaml"
             )
-    for name in sorted(RUNTIME_IMAGES - published.keys()):
+    for name in sorted((RUNTIME_IMAGES | {"operator"}) - published.keys()):
         failures.append(f"Missing published image for {name} in bom/v1.yaml")
     failures.extend(verify_stacks(root, published))
     failures.extend(verify_kubernetes(root, published))

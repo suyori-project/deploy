@@ -8,7 +8,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
-from services import check_compose_proxies, check_services
+from services import check_compose_proxies, check_services, check_worker
 
 
 class ServiceBindingsTest(unittest.TestCase):
@@ -56,3 +56,23 @@ class ServiceBindingsTest(unittest.TestCase):
         services["ops-ui"]["environment"]["SUYORI_OPS_UPSTREAM"] = "core:8080"
         failures = check_compose_proxies("stack", services)
         self.assertEqual(len(failures), 3)
+
+    def test_worker_requires_active_matching_transform_plugin(self):
+        path = ROOT / "kubernetes/overlays/ha-full/deployment-worker-ffmpeg.yaml"
+        overlay = [*self.docs, *yaml.safe_load_all(path.read_text())]
+        plugin = {
+            "id": "worker_ffmpeg",
+            "endpoint": "http://suyori-worker-ffmpeg.suyori.svc.cluster.local:8081",
+            "categories": ["playback_transform"],
+        }
+        self.assertEqual(check_worker({}, "suyori", self.docs), [])
+        self.assertEqual(check_worker({"plugins": [plugin]}, "suyori", overlay), [])
+        for plugins in (
+            [],
+            [plugin, plugin],
+            [dict(plugin, enabled=False)],
+            [dict(plugin, categories=["storage"])],
+            [dict(plugin, endpoint="http://suyori-core-ops:9090")],
+        ):
+            with self.subTest(plugins=plugins):
+                self.assertTrue(check_worker({"plugins": plugins}, "suyori", overlay))

@@ -81,6 +81,35 @@ def check_services(resources: list[dict[str, Any]]) -> list[str]:
     return failures
 
 
+def check_worker(server: dict, namespace: str, resources: list[dict]) -> list[str]:
+    """Check that a rendered transform service really participates in playback."""
+    name = "suyori-worker-ffmpeg"
+    services = [
+        d
+        for d in resources
+        if d["kind"] == "Service"
+        and d["metadata"]["name"] == name
+        and d["metadata"].get("namespace", "default") == namespace
+    ]
+    if not services:
+        return []
+    ports = [port["port"] for service in services for port in service["spec"]["ports"]]
+    plugins = [p for p in server.get("plugins", []) if p.get("id") == "worker_ffmpeg"]
+    if len(ports) != 1 or len(plugins) != 1:
+        return ["Expected one worker_ffmpeg registration and one Service port"]
+    worker = plugins[0]
+    expected = f"http://{name}.{namespace}.svc.cluster.local:{ports[0]}"
+    if (
+        worker.get("endpoint") != expected
+        or "playback_transform" not in worker.get("categories", [])
+        or not worker.get("enabled", True)
+    ):
+        return [
+            "Core must register the active worker_ffmpeg Service for playback transforms"
+        ]
+    return []
+
+
 def check_compose_proxies(label: str, services: dict[str, Any]) -> list[str]:
     failures = []
     cores = {name for name in services if name == "core" or name.startswith("core-")}

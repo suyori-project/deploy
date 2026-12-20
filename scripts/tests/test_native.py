@@ -10,6 +10,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "e2e/native"))
 import clients
+import release
 import stack
 
 
@@ -22,11 +23,11 @@ class NativeTest(unittest.TestCase):
         self.entries = [c for c in bom["components"] if c["name"] in clients.CLIENTS]
 
     def test_reject_missing_duplicate_or_mutable_clients(self):
-        pins = clients.revisions(self.entries)
+        pins = release.revisions(self.entries, clients.CLIENTS)
         self.assertEqual(set(pins), set(clients.CLIENTS))
         for entries in (self.entries[1:], self.entries + self.entries[:1]):
             with self.assertRaises(ValueError):
-                clients.revisions(entries)
+                release.revisions(entries, clients.CLIENTS)
         for field, value in (
             ("repository", "https://example.invalid/client-core"),
             ("commit", "main"),
@@ -35,10 +36,10 @@ class NativeTest(unittest.TestCase):
         ):
             entries = [dict(self.entries[0], **{field: value}), *self.entries[1:]]
             with self.subTest(field=field, value=value), self.assertRaises(ValueError):
-                clients.revisions(entries)
+                release.revisions(entries, clients.CLIENTS)
 
     def test_both_apps_must_pin_the_same_native_library(self):
-        expected = clients.revisions(self.entries)["client-core"]
+        expected = release.revisions(self.entries, clients.CLIENTS)["client-core"]
         desktop = self.root / "client-desktop" / "Cargo.toml"
         android = self.root / "client-android" / "gradle" / "client-core.rev"
         desktop.parent.mkdir(parents=True)
@@ -51,7 +52,7 @@ class NativeTest(unittest.TestCase):
         ):
             desktop.write_text(
                 "[dependencies.suyori-client-core]\n"
-                f'git = "{clients.ORG}/client-core"\nrev = "{linux}"\n'
+                f'git = "{release.ORG}/client-core"\nrev = "{linux}"\n'
             )
             android.write_text(mobile + "\n")
             with self.subTest(desktop=linux, android=mobile):
