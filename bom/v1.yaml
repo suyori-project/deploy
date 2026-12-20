@@ -90,7 +90,7 @@ components:
 
   - name: client-android
     repository: https://github.com/suyori-project/client-android
-    commit: 1570b5fc61f99f728641db059e1439c128610caf
+    commit: be28f0812fbda44c8902a2b7469f769ebc98ee54
     version: "0.1.0"
     contract_version: "v1"
     license_spdx: "GPL-3.0-or-later"
