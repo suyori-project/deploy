@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 import {
   details,
   entries,
+  expectMovies,
   noAccess,
   openUser,
   remote,
@@ -77,6 +78,7 @@ test("Simkl and Trakt keep history in the right season and separate movies from 
   browser,
   request,
 }) => {
+  test.setTimeout(160_000);
   const alice = await openUser(browser, "alice", true);
   try {
     const ids = await titles(alice);
@@ -94,9 +96,9 @@ test("Simkl and Trakt keep history in the right season and separate movies from 
       watched: true,
       idempotencyKey: randomUUID(),
     });
-    for (const [provider, show, movie, offset] of [
-      ["simkl", 202, 302, 10],
-      ["trakt", 201, 301, 20],
+    for (const [provider, show, offset] of [
+      ["simkl", 202, 10],
+      ["trakt", 201, 20],
     ] as const) {
       await expect
         .poll(() => remote(request, provider, show), { timeout: 45_000 })
@@ -107,12 +109,8 @@ test("Simkl and Trakt keep history in the right season and separate movies from 
             [1, offset + 2],
           ],
         });
-      expect(await remote(request, provider, movie)).toMatchObject({
-        domain: "movies",
-        status: "completed",
-        score: 9,
-      });
     }
+    await expectMovies(request);
   } finally {
     await alice.context.close();
   }

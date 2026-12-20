@@ -103,16 +103,45 @@ ecosystem_sql() {
   compose exec -T postgres psql -X -U suyori -d suyori -v ON_ERROR_STOP=1 < "./ecosystem/$1.sql"
 }
 
-if [[ "$E2E_SUITE" == ecosystem ]]; then
-  echo "=== Verifying tracker import, OAuth and review in $E2E_BROWSER ==="
-  compose --profile test run --rm playwright npm run test:ecosystem
-  ecosystem_sql pending
-  echo "=== Restarting both replicas with open conflicts ==="
+restart_replicas() {
   compose kill -s SIGKILL core core-peer
   compose start core core-peer
   wait_for_url "core (post-restart)" "http://core:8080/readyz"
   wait_for_url "core-peer (post-restart)" "http://core-peer:8080/readyz"
   check_database
+
+  # Core may be ready before the web proxies have refreshed their DNS entries.
+  # Each proxy must reach the protected API and reject an anonymous request.
+  compose exec -T e2e-fixtures node --input-type=module -e '
+    import { setTimeout as wait } from "node:timers/promises";
+    async function check(host) {
+      const url = "http://" + host + ":8080/suyori.api.v1.ProfileService/ListProfiles";
+      const deadline = Date.now() + 30_000;
+      do {
+        const res = await fetch(url, {
+          method: "POST", headers: {"Content-Type":"application/json"},
+          body: "{}", redirect: "manual", signal: AbortSignal.timeout(2000),
+        }).catch(() => null);
+        await res?.body?.cancel();
+        if (res?.status === 401) return;
+        if (res && ![502,503,504].includes(res.status)) {
+          throw new Error(host + " unexpected unauthenticated status " + res.status);
+        }
+        await wait(250);
+      } while (Date.now() < deadline);
+      throw new Error(host + " protected API did not recover");
+    }
+    await Promise.all(["client-web","client-peer"].map(check));
+  '
+  echo "Ready: both web proxies rejected anonymous profile requests after restart"
+}
+
+if [[ "$E2E_SUITE" == ecosystem ]]; then
+  echo "=== Verifying tracker import, OAuth and review in $E2E_BROWSER ==="
+  compose --profile test run --rm playwright npm run test:ecosystem
+  ecosystem_sql pending
+  echo "=== Restarting both replicas with open conflicts ==="
+  restart_replicas
   ecosystem_sql pending
   echo "=== Verifying conflict decisions, tracker writes and release ranking in $E2E_BROWSER ==="
   compose --profile test run --rm playwright npm run test:resolution
@@ -132,11 +161,7 @@ echo "=== Verifying OIDC isolation, tracker import, deletion and outage in $E2E_
 compose --profile test run --rm playwright npm run test:phase1
 
 echo "=== Restarting both Core replicas with a pending tracker write ==="
-compose kill -s SIGKILL core core-peer
-compose start core core-peer
-wait_for_url "core-peer (post-restart)" "http://core-peer:8080/readyz"
-wait_for_url "core (post-restart)" "http://core:8080/readyz"
-check_database
+restart_replicas
 
 echo "=== Verifying sessions, playback, rooms, sync and recovery in $E2E_BROWSER ==="
 compose --profile test run --rm playwright npm run test:phase2

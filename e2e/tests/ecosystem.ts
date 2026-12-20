@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import path from "node:path";
 import {
   expect,
+  test,
   type APIRequestContext,
   type Browser,
   type Page,
@@ -171,6 +172,27 @@ export async function remote(
     await response.json();
   expect(users.bob).toEqual([]);
   return users.alice.find((row) => row.mediaId === id);
+}
+
+// Movie history and ratings are delivered independently of Show history.
+export async function expectMovies(request: APIRequestContext) {
+  await Promise.all(
+    (
+      [
+        ["simkl", 302],
+        ["trakt", 301],
+      ] as const
+    ).map(async ([provider, id]) => {
+      await test.step(
+        "Verify Movie history and rating on " + provider,
+        async () => {
+          await expect
+            .poll(() => remote(request, provider, id), { timeout: 45_000 })
+            .toMatchObject({ domain: "movies", status: "completed", score: 9 });
+        },
+      );
+    }),
+  );
 }
 
 export async function entries({ request, profileId }: Actor) {

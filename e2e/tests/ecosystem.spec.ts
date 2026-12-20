@@ -3,6 +3,7 @@ import {
   change,
   edit,
   entries,
+  expectMovies,
   link,
   noAccess,
   openUser,
@@ -76,6 +77,8 @@ test("Four tracker grants import three distinct domains and show three pending d
         score,
       });
     }
+
+    await expectMovies(request);
 
     // Change both sides from a common snapshot before the next sync.
     await edit(request, "mal", {

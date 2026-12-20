@@ -49,6 +49,15 @@ BEGIN
                       AND kind = 'regular' AND runtime_seconds = 1500) THEN
         RAISE EXCEPTION 'Provider episode coordinates were not preserved';
     END IF;
+    IF (SELECT count(*) FROM tracker_sync_snapshots t JOIN canonical_media m
+        ON t.canonical_media_id = m.canonical_id WHERE t.profile_id = owner_profile
+           AND m.domain = 'movie' AND t.plugin_id IN ('library_trakt', 'library_simkl')
+           AND t.snapshot_json @> '{"status":"completed","score_normalized":90}') <> 2
+       OR NOT EXISTS (SELECT FROM library_entries l JOIN canonical_media m
+                   ON l.canonical_media_id = m.canonical_id WHERE l.profile_id = owner_profile
+                   AND m.domain = 'movie' AND l.status = 'completed' AND l.score_normalized = 90) THEN
+        RAISE EXCEPTION 'Movie history or rating did not survive Show progress';
+    END IF;
     IF EXISTS (SELECT FROM playback_sessions)
        OR EXISTS (SELECT FROM infra_outbox WHERE completed_at IS NULL) THEN
         RAISE EXCEPTION 'Incomplete session teardown or pending tracker delivery';
