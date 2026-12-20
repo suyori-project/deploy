@@ -1,0 +1,39 @@
+apiVersion: suyori.io/v1
+kind: CatalogBundle
+
+catalogs:
+  - id: trending_anime
+    title: "Trending Anime"
+    domain: anime
+    cache_ttl_seconds: 300
+    stale_while_revalidate_seconds: 600
+    source:
+      type: plugin_catalog
+      plugin_id: metadata_anilist
+      remote_catalog_id: anilist_trending_anime
+  - id: trending_show
+    title: "Trending Shows"
+    domain: show
+    cache_ttl_seconds: 300
+    stale_while_revalidate_seconds: 600
+    source:
+      type: plugin_catalog
+      plugin_id: metadata_tmdb
+      remote_catalog_id: tmdb_trending_shows
+  - id: trending_movie
+    title: "Trending Movies"
+    domain: movie
+    cache_ttl_seconds: 300
+    stale_while_revalidate_seconds: 600
+    source:
+      type: plugin_catalog
+      plugin_id: metadata_tmdb
+      remote_catalog_id: tmdb_trending_movies
+  - id: recommended_movies
+    title: "Because you liked these movies"
+    domain: movie
+    source:
+      type: plugin_recommendation
+      plugin_id: metadata_tmdb
+      seed_statuses: [completed]
+      min_seed_score: 75

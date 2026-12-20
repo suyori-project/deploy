@@ -34,7 +34,7 @@ services:
       - internal
 
   plugin-runner:
-    image: ghcr.io/suyori-project/plugin-runner@sha256:7c02b5ba8b8fa7d40a5f0540629bc3bffcdbd7975ec72330a269b7411e5c4f78
+    image: ghcr.io/suyori-project/plugin-runner@sha256:5757bc46170c742b5abe3cf9cf50cc12ea094d759dd3e092fef09e59068b3f97
     restart: unless-stopped
     environment:
       SUYORI_LISTEN_ADDR: "0.0.0.0:50051"
@@ -51,7 +51,7 @@ services:
       - internal
 
   core:
-    image: ghcr.io/suyori-project/core@sha256:6396e0c85afd0e4c7ec9ba68125afef0ad2aa22db4400f266b967a868c61d017
+    image: ghcr.io/suyori-project/core@sha256:4d0673dbef36e6e7923ab2901d71830969a50037450317ade29cc1ae22c9ee1e
     restart: unless-stopped
     command: ["--config", "/etc/suyori/server.yaml"]
     depends_on:
@@ -74,7 +74,7 @@ services:
       - ops
 
   client-web:
-    image: ghcr.io/suyori-project/client-web@sha256:6d2c0b0994bf5b2e892034d4e1eaa687d5376e9d3ab424f683e4fd6ba38485f5
+    image: ghcr.io/suyori-project/client-web@sha256:bdeb458318418078ffda9db79daa1f8b73c250f1493660afa20ad98f4e8976e0
     restart: unless-stopped
     depends_on:
       - core

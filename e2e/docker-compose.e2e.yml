@@ -34,38 +34,43 @@ services:
       context: ./fixtures
     environment:
       PORT: "4000"
+      E2E_SUITE: ${E2E_SUITE:-playback}
       OIDC_ISSUER_URL: "http://e2e-fixtures:4000"
       OIDC_CLIENT_ID: "suyori-e2e"
     volumes:
+      - ${E2E_RUNTIME_DIR:?}/media:/media:ro
+      - ${E2E_RUNTIME_DIR:?}/providers:/run/providers:ro
       - ${E2E_RUNTIME_DIR:?}/secrets/anilist_client_secret:/run/secrets/anilist_client_secret:ro
       - ${E2E_RUNTIME_DIR:?}/secrets/oidc_client_secret:/run/secrets/oidc_client_secret:ro
       - ${E2E_RUNTIME_DIR:?}/secrets/subtitle_key:/run/secrets/subtitle_key:ro
       - ${E2E_RUNTIME_DIR:?}/secrets/subtitle_user:/run/secrets/subtitle_user:ro
       - ${E2E_RUNTIME_DIR:?}/secrets/subtitle_password:/run/secrets/subtitle_password:ro
     networks:
-      - e2e
+      e2e:
+        aliases: [plugin-runner]
 
   plugin-runner:
-    image: ghcr.io/suyori-project/plugin-runner@sha256:7c02b5ba8b8fa7d40a5f0540629bc3bffcdbd7975ec72330a269b7411e5c4f78
+    image: ghcr.io/suyori-project/plugin-runner@sha256:5757bc46170c742b5abe3cf9cf50cc12ea094d759dd3e092fef09e59068b3f97
     depends_on:
       - e2e-fixtures
     environment:
       SUYORI_RUNNER_CONFIG: "/etc/suyori/plugin-runner.yaml"
       RUST_LOG: "info"
     volumes:
-      - ./config:/etc/suyori:ro
+      - ./${E2E_CONFIG_DIR:-config}:/etc/suyori:ro
       - ${E2E_RUNTIME_DIR:?}/media:/media:ro
+      - ${E2E_RUNTIME_DIR:?}/providers:/run/providers:ro
       - ${E2E_RUNTIME_DIR:?}/secrets/anilist_client_secret:/run/secrets/anilist_client_secret:ro
       - ${E2E_RUNTIME_DIR:?}/secrets/oidc_client_secret:/run/secrets/oidc_client_secret:ro
       - ${E2E_RUNTIME_DIR:?}/secrets/subtitle_key:/run/secrets/subtitle_key:ro
       - ${E2E_RUNTIME_DIR:?}/secrets/subtitle_user:/run/secrets/subtitle_user:ro
       - ${E2E_RUNTIME_DIR:?}/secrets/subtitle_password:/run/secrets/subtitle_password:ro
       - ${E2E_RUNTIME_DIR:?}/secrets/storage_signing_key:/run/secrets/storage_signing_key:ro
-    networks:
-      - e2e
+    # OAuth providers bind one loopback origin for browser consent and token exchange.
+    network_mode: service:e2e-fixtures
 
   worker-ffmpeg:
-    image: ghcr.io/suyori-project/worker-ffmpeg@sha256:592db43579d73785a0d9d1e0db641c5bd0ca39cb7ce3a3ca420c7a99cd88d71c
+    image: ghcr.io/suyori-project/worker-ffmpeg@sha256:696a8863a8ae1cc00e45b5efc4d811fedd10b27548726c5766964da55eeccecf
     environment:
       SUYORI_WORKER_PUBLIC_BASE_URL: "http://client-web:8080"
       SUYORI_WORKER_ALLOWED_ORIGINS: "http://client-web:8080"
@@ -78,7 +83,7 @@ services:
       - e2e
 
   core: &core
-    image: ghcr.io/suyori-project/core@sha256:6396e0c85afd0e4c7ec9ba68125afef0ad2aa22db4400f266b967a868c61d017
+    image: ghcr.io/suyori-project/core@sha256:4d0673dbef36e6e7923ab2901d71830969a50037450317ade29cc1ae22c9ee1e
     command: ["--config", "/etc/suyori/server.yaml"]
     depends_on:
       postgres:
@@ -88,7 +93,7 @@ services:
     environment:
       RUST_LOG: "info"
     volumes:
-      - ./config:/etc/suyori:ro
+      - ./${E2E_CONFIG_DIR:-config}:/etc/suyori:ro
       - ${E2E_RUNTIME_DIR:?}/secrets/postgres_dsn:/run/secrets/postgres_dsn:ro
       - ${E2E_RUNTIME_DIR:?}/secrets/token_kek:/run/secrets/token_kek:ro
       - ${E2E_RUNTIME_DIR:?}/secrets/session_signing_key:/run/secrets/session_signing_key:ro
@@ -100,7 +105,10 @@ services:
     <<: *core
 
   client-web: &web
-    image: ghcr.io/suyori-project/client-web@sha256:6d2c0b0994bf5b2e892034d4e1eaa687d5376e9d3ab424f683e4fd6ba38485f5
+    volumes:
+      - ${E2E_RUNTIME_DIR:?}/web/auth.conf:/etc/nginx/conf.d/auth.conf:ro
+      - ${E2E_RUNTIME_DIR:?}/web:/etc/suyori-test:ro
+    image: ghcr.io/suyori-project/client-web@sha256:bdeb458318418078ffda9db79daa1f8b73c250f1493660afa20ad98f4e8976e0
     depends_on:
       - core
       - plugin-runner
@@ -137,6 +145,7 @@ services:
     depends_on:
       - client-web
       - ops-ui
+      - e2e-fixtures
     environment:
       E2E_BROWSER: ${E2E_BROWSER:-chromium}
       E2E_PEER_URL: "http://client-peer:8080"
@@ -146,8 +155,7 @@ services:
       E2E_STATE_DIR: "/e2e-state"
     volumes:
       - ${E2E_RUNTIME_DIR:?}/state:/e2e-state
-    networks:
-      - e2e
+    network_mode: service:e2e-fixtures
 
 networks:
   e2e:

@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { expect, test, type Page } from "@playwright/test";
 
-const WEB_URL = process.env.E2E_WEB_URL || "http://client-web:8080";
+const WEB_URL = "https://client-web:8443";
 const FIXTURES_URL = process.env.E2E_FIXTURES_URL || "http://e2e-fixtures:4000";
 const STATE_DIR = process.env.E2E_STATE_DIR || "/e2e-state";
 
@@ -29,8 +29,9 @@ test.describe("Phase 1: Multi-user OIDC isolation & AniList sync", () => {
     fs.mkdirSync(STATE_DIR, { recursive: true });
 
     // 1. Unauthenticated protected RPC must be rejected
+    const base = process.env.E2E_WEB_URL || "http://client-web:8080";
     const unauthResp = await request.post(
-      `${WEB_URL}/suyori.api.v1.ProfileService/ListProfiles`,
+      `${base}/suyori.api.v1.ProfileService/ListProfiles`,
       {
         headers: { "Content-Type": "application/json" },
         data: {},
@@ -39,19 +40,19 @@ test.describe("Phase 1: Multi-user OIDC isolation & AniList sync", () => {
     expect(unauthResp.status()).toBe(401);
 
     const internal = await request.post(
-      WEB_URL +
+      base +
         "/plugins/source_http/suyori.plugin.v1.SourcePluginService/GetSourceCapabilities",
       { data: {} },
     );
     expect(internal.status()).toBe(404);
     const ops = await request.post(
-      WEB_URL + "/suyori.ops.v1.OpsService/ListPluginStatuses",
+      base + "/suyori.ops.v1.OpsService/ListPluginStatuses",
       { data: {} },
     );
     expect(ops.ok()).toBe(false);
 
     // 2. Alice signs in via real OIDC PKCE + RS256 JWKS flow
-    const aliceCtx = await browser.newContext();
+    const aliceCtx = await browser.newContext({ ignoreHTTPSErrors: true });
     const alicePage = await aliceCtx.newPage();
     await alicePage.goto(WEB_URL);
     await expect(alicePage.getByTestId("login-oidc-button")).toBeVisible();
@@ -74,6 +75,9 @@ test.describe("Phase 1: Multi-user OIDC isolation & AniList sync", () => {
     // 3. Alice links AniList via self-service OAuth and runs Sync Now
     await alicePage.getByTestId("nav-settings").click();
     await expect(alicePage.getByTestId("link-tracker-button")).toBeVisible();
+    await alicePage
+      .getByTestId("tracker-plugin-input")
+      .selectOption("library_anilist");
     await alicePage.getByTestId("link-tracker-button").click();
 
     await expect(alicePage.getByTestId("anilist-auth-alice")).toBeVisible();
@@ -141,9 +145,9 @@ test.describe("Phase 1: Multi-user OIDC isolation & AniList sync", () => {
     });
 
     // 5. Bob signs in in a completely separate browser context & cannot read Alice's data
-    const bobCtx = await browser.newContext();
+    const bobCtx = await browser.newContext({ ignoreHTTPSErrors: true });
     const bobPage = await bobCtx.newPage();
-    const peerUrl = process.env.E2E_PEER_URL || "http://client-peer:8080";
+    const peerUrl = "https://client-peer:8443";
     await bobPage.goto(peerUrl);
     await expect(bobPage.getByTestId("login-oidc-button")).toBeVisible();
     await bobPage.getByTestId("login-oidc-button").click();
@@ -184,6 +188,9 @@ test.describe("Phase 1: Multi-user OIDC isolation & AniList sync", () => {
 
     // Bob links his own AniList and imports only his own show (Jujutsu Kaisen)
     await bobPage.getByTestId("nav-settings").click();
+    await bobPage
+      .getByTestId("tracker-plugin-input")
+      .selectOption("library_anilist");
     await bobPage.getByTestId("link-tracker-button").click();
     await expect(bobPage.getByTestId("anilist-auth-bob")).toBeVisible();
     await bobPage.getByTestId("anilist-auth-bob").click();
