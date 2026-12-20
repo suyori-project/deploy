@@ -1,0 +1,40 @@
+apiVersion: suyori.io/v1
+kind: SmartViewBundle
+
+views:
+  - id: my_anime
+    title: "My Anime"
+    domain: anime
+    uses: [home, discovery]
+    filter:
+      field: library.in_library
+      op: eq
+      value: true
+    sort:
+      - by: library.updated_at
+        direction: desc
+    limit: 25
+  - id: my_show
+    title: "My Shows"
+    domain: show
+    uses: [home, discovery]
+    filter:
+      field: library.in_library
+      op: eq
+      value: true
+    sort:
+      - by: library.updated_at
+        direction: desc
+    limit: 25
+  - id: my_movie
+    title: "My Movies"
+    domain: movie
+    uses: [home, discovery]
+    filter:
+      field: library.in_library
+      op: eq
+      value: true
+    sort:
+      - by: library.updated_at
+        direction: desc
+    limit: 25

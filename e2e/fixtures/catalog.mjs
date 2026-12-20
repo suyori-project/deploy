@@ -20,9 +20,9 @@ export const CATALOG = {
     studios: { nodes: [{ name: "Madhouse", isAnimationStudio: true }] },
     averageScore: 91,
     coverImage: {
-      extraLarge: "https://example.invalid/frieren-poster.jpg",
-      large: "https://example.invalid/frieren-poster.jpg",
-      medium: "https://example.invalid/frieren-poster.jpg",
+      extraLarge: "http://127.0.0.1:4000/metadata/art/anilist/154587-poster.svg",
+      large: "http://127.0.0.1:4000/metadata/art/anilist/154587-poster.svg",
+      medium: "http://127.0.0.1:4000/metadata/art/anilist/154587-poster.svg",
     },
     bannerImage: null,
     isAdult: false,
@@ -64,9 +64,9 @@ export const CATALOG = {
     studios: { nodes: [{ name: "A-1 Pictures", isAnimationStudio: true }] },
     averageScore: 83,
     coverImage: {
-      extraLarge: "https://example.invalid/solo-poster.jpg",
-      large: "https://example.invalid/solo-poster.jpg",
-      medium: "https://example.invalid/solo-poster.jpg",
+      extraLarge: "http://127.0.0.1:4000/metadata/art/anilist/166240-poster.svg",
+      large: "http://127.0.0.1:4000/metadata/art/anilist/166240-poster.svg",
+      medium: "http://127.0.0.1:4000/metadata/art/anilist/166240-poster.svg",
     },
     bannerImage: null,
     isAdult: false,
@@ -98,9 +98,9 @@ export const CATALOG = {
     studios: { nodes: [{ name: "MAPPA", isAnimationStudio: true }] },
     averageScore: 85,
     coverImage: {
-      extraLarge: "https://example.invalid/jjk-poster.jpg",
-      large: "https://example.invalid/jjk-poster.jpg",
-      medium: "https://example.invalid/jjk-poster.jpg",
+      extraLarge: "http://127.0.0.1:4000/metadata/art/anilist/113415-poster.svg",
+      large: "http://127.0.0.1:4000/metadata/art/anilist/113415-poster.svg",
+      medium: "http://127.0.0.1:4000/metadata/art/anilist/113415-poster.svg",
     },
     bannerImage: null,
     isAdult: false,
@@ -122,51 +122,51 @@ export function escapeHtml(str) {
 }
 
 export function handleAniDb(req, res, url, faults) {
-        // AniDB XML fixture keyed by `aid` (with circuit-breaker fault injection)
-        if (req.method === "GET" && url.pathname === "/anidb/httpapi") {
-          if (faults.failAniDb) {
-            res.writeHead(503, { "Content-Type": "application/xml" });
-            res.end("<error code=\"503\">Service temporarily unavailable</error>");
-            return true;
-          }
-          const aid = url.searchParams.get("aid") || "";
-          const anidbCatalog = {
-            "17617": {
-              id: 17617,
-              en: "Frieren: Beyond Journey's End",
-              main: "Sousou no Frieren",
-              episodes: 28,
-              start: "2023-09-29",
-              rating: "9.10",
-              ep1Title: "The Journey's End",
-            },
-            "17495": {
-              id: 17495,
-              en: "Solo Leveling",
-              main: "Ore dake Level Up na Ken",
-              episodes: 12,
-              start: "2024-01-07",
-              rating: "8.30",
-              ep1Title: "I'm Used to It",
-            },
-            "15275": {
-              id: 15275,
-              en: "Jujutsu Kaisen",
-              main: "Jujutsu Kaisen",
-              episodes: 24,
-              start: "2020-10-03",
-              rating: "8.50",
-              ep1Title: "Ryomen Sukuna",
-            },
-          };
-          const item = anidbCatalog[aid];
-          if (!item) {
-            res.writeHead(200, { "Content-Type": "application/xml" });
-            res.end("<error code=\"404\">Anime not found</error>");
-            return true;
-          }
-          res.writeHead(200, { "Content-Type": "application/xml" });
-          res.end(`<?xml version="1.0" encoding="UTF-8"?>
+  // AniDB XML fixture keyed by `aid` (with circuit-breaker fault injection)
+  if (req.method === "GET" && url.pathname === "/anidb/httpapi") {
+    if (faults.failAniDb) {
+      res.writeHead(503, { "Content-Type": "application/xml" });
+      res.end('<error code="503">Service temporarily unavailable</error>');
+      return true;
+    }
+    const aid = url.searchParams.get("aid") || "";
+    const anidbCatalog = {
+      17617: {
+        id: 17617,
+        en: "Frieren: Beyond Journey's End",
+        main: "Sousou no Frieren",
+        episodes: 28,
+        start: "2023-09-29",
+        rating: "9.10",
+        ep1Title: "The Journey's End",
+      },
+      17495: {
+        id: 17495,
+        en: "Solo Leveling",
+        main: "Ore dake Level Up na Ken",
+        episodes: 12,
+        start: "2024-01-07",
+        rating: "8.30",
+        ep1Title: "I'm Used to It",
+      },
+      15275: {
+        id: 15275,
+        en: "Jujutsu Kaisen",
+        main: "Jujutsu Kaisen",
+        episodes: 24,
+        start: "2020-10-03",
+        rating: "8.50",
+        ep1Title: "Ryomen Sukuna",
+      },
+    };
+    const item = anidbCatalog[aid];
+    if (!item) {
+      res.writeHead(200, { "Content-Type": "application/xml" });
+      res.end('<error code="404">Anime not found</error>');
+      return true;
+    }
+    res.writeHead(200, { "Content-Type": "application/xml" });
+    res.end(`<?xml version="1.0" encoding="UTF-8"?>
   <anime id="${item.id}" restricted="false">
     <type>TV Series</type>
     <episodecount>${item.episodes}</episodecount>
@@ -180,8 +180,8 @@ export function handleAniDb(req, res, url, faults) {
       <episode id="${item.id * 10 + 1}"><epno type="1">1</epno><length>24</length><airdate>${item.start}</airdate><title xml:lang="en">${escapeHtml(item.ep1Title)}</title></episode>
     </episodes>
   </anime>`);
-          return true;
-        }
+    return true;
+  }
 
   return false;
 }

@@ -291,22 +291,31 @@ def validate_e2e_configs(
     registry: Registry,
 ) -> list[str]:
     failures: list[str] = []
-    e2e_cfg_dir = ROOT / "e2e" / "config"
+    stack = yaml.safe_load((ROOT / "e2e/docker-compose.e2e.yml").read_text(encoding="utf-8"))
+    failures.extend(check_compose_proxies("e2e", stack["services"]))
+    for suite in ("config", "ecosystem"):
+        failures.extend(validate_suite(suite, schemas, registry))
+    return failures
+
+
+def validate_suite(
+    suite: str, schemas: dict[str, dict[str, Any]], registry: Registry,
+) -> list[str]:
+    failures: list[str] = []
+    e2e_cfg_dir = ROOT / "e2e" / suite
     if not e2e_cfg_dir.is_dir():
-        return ["e2e/config: missing end-to-end configuration directory"]
+        return [f"e2e/{suite}: missing end-to-end configuration directory"]
     for filename, schema_name in CONFIG_SCHEMA_MAP.items():
         cfg_path = e2e_cfg_dir / filename
         doc = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
-        label = f"e2e/config/{filename}"
+        label = f"e2e/{suite}/{filename}"
         failures.extend(validate_doc_against_schema(label, doc, schema_name, schemas, registry))
         if filename == "server.yaml" and isinstance(doc, dict):
             failures.extend(check_server_topology(label, doc))
-    stack = yaml.safe_load((ROOT / "e2e/docker-compose.e2e.yml").read_text(encoding="utf-8"))
-    failures.extend(check_compose_proxies("e2e", stack["services"]))
     runner_path = e2e_cfg_dir / "plugin-runner.yaml"
     failures.extend(
         validate_plugin_runner_config(
-            "e2e/config/plugin-runner.yaml",
+            f"e2e/{suite}/plugin-runner.yaml",
             yaml.safe_load(runner_path.read_text(encoding="utf-8")),
             yaml.safe_load((e2e_cfg_dir / "server.yaml").read_text(encoding="utf-8")),
         )

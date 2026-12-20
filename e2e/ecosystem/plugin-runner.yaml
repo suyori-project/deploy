@@ -1,0 +1,102 @@
+listen: "0.0.0.0:50051"
+
+plugins:
+  - kind: identity_oidc
+    id: identity_oidc
+    config:
+      issuer_url: "http://e2e-fixtures:4000"
+      client_id: "suyori-e2e"
+    secret_files:
+      client_secret: "file:///run/secrets/oidc_client_secret"
+
+  - kind: library_anilist
+    id: library_anilist
+    config:
+      graphql_url: "http://e2e-fixtures:4000/anilist/graphql"
+      oauth_authorize_url: "http://127.0.0.1:4000/anilist/authorize"
+      oauth_token_url: "http://e2e-fixtures:4000/anilist/token"
+      oauth_client_id: "suyori-e2e-anilist"
+    secret_files:
+      oauth_client_secret: "file:///run/secrets/anilist_client_secret"
+
+  - kind: library_mal
+    config:
+      api_base: "http://e2e-fixtures:4000/mal/v2"
+      oauth_base: "http://127.0.0.1:4000/mal/oauth"
+    secret_files:
+      client_id: "file:///run/providers/mal_id"
+      client_secret: "file:///run/providers/mal_secret"
+
+  - kind: library_simkl
+    config:
+      api_base: "http://e2e-fixtures:4000/simkl"
+      oauth_authorize_url: "http://127.0.0.1:4000/simkl/oauth/authorize"
+      oauth_token_url: "http://e2e-fixtures:4000/simkl/oauth/token"
+    secret_files:
+      client_id: "file:///run/providers/simkl_id"
+      client_secret: "file:///run/providers/simkl_secret"
+
+  - kind: library_trakt
+    config:
+      api_base: "http://e2e-fixtures:4000/trakt"
+      oauth_authorize_url: "http://127.0.0.1:4000/trakt/oauth/authorize"
+      oauth_token_url: "http://e2e-fixtures:4000/trakt/oauth/token"
+      oauth_redirect_uri: "https://client-web:8443/auth/tracker/callback"
+    secret_files:
+      client_id: "file:///run/providers/trakt_id"
+
+  - kind: metadata_anilist
+    config:
+      graphql_url: "http://e2e-fixtures:4000/metadata/anilist/graphql"
+
+  - kind: metadata_anidb
+    config:
+      base_url: "http://e2e-fixtures:4000/metadata/anidb/httpapi"
+      image_base_url: "http://127.0.0.1:4000/metadata/art/anidb/"
+      min_interval_ms: 2000
+      ban_cooldown_secs: 1
+    secret_files:
+      client_name: "file:///run/providers/anidb_client"
+
+  - kind: metadata_tmdb
+    config:
+      api_base: "http://e2e-fixtures:4000/3"
+      image_base: "http://127.0.0.1:4000/art"
+      auth_mode: bearer
+      language: en-US
+    secret_files:
+      api_key: "file:///run/providers/tmdb"
+
+  - kind: metadata_tvdb
+    config:
+      api_base: "http://127.0.0.1:4000/v4"
+      timeout_ms: 4000
+    secret_files:
+      api_key: "file:///run/providers/tvdb"
+
+  - kind: mapping_ids
+    config:
+      dataset_paths: ["/etc/suyori/mappings.json"]
+
+  - kind: intel_rules
+    config:
+      bundled_packs: [anime-quality, shows-trash, movies-trash, tv-safe-compat]
+
+  - kind: indexer_prowlarr
+    config:
+      base_url: "http://e2e-fixtures:4000/gateway"
+      indexer_ids: [1, 2]
+    secret_files:
+      api_key: "file:///run/providers/prowlarr_key"
+
+  - kind: indexer_torznab
+    config:
+      endpoint: "http://e2e-fixtures:4000/gateway/1/api"
+    secret_files:
+      api_key: "file:///run/providers/torznab_key"
+
+  - kind: indexer_newznab
+    config:
+      endpoint: "http://e2e-fixtures:4000/gateway/2/api"
+    secret_files:
+      api_key: "file:///run/providers/newznab_key"

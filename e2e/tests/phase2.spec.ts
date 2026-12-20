@@ -42,6 +42,14 @@ test.describe("Phase 2: Post-restart persistence, playback, sync-back & ops-ui",
     ).toBeVisible();
     await expect(alicePage.getByText("Solo Leveling")).toHaveCount(0);
 
+    const poster = alicePage
+      .getByTestId("media-card")
+      .filter({ hasText: "Frieren: Beyond Journey's End" })
+      .first()
+      .locator("img");
+    await expect
+      .poll(() => poster.evaluate((img: HTMLImageElement) => img.naturalWidth))
+      .toBeGreaterThan(0);
     await verifyRecovery(request);
 
     // 2. Open Frieren, verify real HTML5 <video> decoding, seeking, and WebVTT subtitles

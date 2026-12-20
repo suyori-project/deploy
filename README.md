@@ -53,12 +53,17 @@ kubectl kustomize kubernetes/overlays/ha-full | python3 scripts/validate_rendere
 
 Use `python3 scripts/verify_bom.py --check-remote` for GitHub commit lookups and `python3 scripts/verify_images.py` with Skopeo and the GitHub CLI for manifest digest, platform and build provenance checks. Rendering validates configuration. Check cluster readiness, network isolation and persistent storage separately.
 
-The [browser suite](./e2e/) runs the pinned services against PostgreSQL with temporary TLS certificates and isolated OIDC, tracker, metadata and enrichment fixtures. It tests two users across two Core replicas, recovery of a pending tracker write after a hard restart, rendered subtitles, room synchronization, Firefox remux, version selection, profile isolation, offline replay and session cleanup. It needs Docker Compose or Podman Compose, OpenSSL, Python 3, FFmpeg with AV1 and Opus encoders, ffprobe, Fontconfig and DejaVu Sans.
+The [browser suite](./e2e/) runs Chromium and Firefox against the pinned services, two Core replicas, PostgreSQL over TLS and isolated provider fixtures. Each suite starts with fresh credentials, media and database state. Use Docker Compose or Podman Compose, OpenSSL, Python 3, FFmpeg with AV1, Opus, H.264 and AAC encoders, ffprobe, Fontconfig and DejaVu Sans.
+
+- `playback` tests two-user isolation, a pending tracker write across a hard restart, rendered subtitles, room synchronization, Firefox remux, version selection, offline replay and cleanup.
+- [`ecosystem`](./e2e/ecosystem/) tests search, SmartViews, catalogs and recommendations across Anime, Show and Movie. It links four trackers over HTTPS callbacks, restarts both replicas with unresolved changes and checks the browser's decisions in PostgreSQL and both affected upstreams. It also compares ranked releases against a second profile and checks the selected payloads with a test-only source service.
 
 ```bash
 ./e2e/run.sh
 # Run one browser during development
 E2E_BROWSER=firefox ./e2e/run.sh
+# Run only the multi-provider suite
+E2E_SUITE=ecosystem ./e2e/run.sh
 ```
 
 The [native suite](./e2e/native/) builds the pinned client-core example, desktop executable and Android Kotlin/UniFFI capability exporter in a temporary directory. It requires the browser suite's host tools, plus curl, Git, stable Rust, JDK 21, Python validation dependencies and an FFmpeg build with libx265 and AAC. Run it on Linux with network access to fetch the pinned sources and build dependencies.

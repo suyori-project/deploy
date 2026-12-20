@@ -1,3 +1,5 @@
 *
 !Dockerfile
 !*.mjs
+!anime-records.json
+!vectors.json

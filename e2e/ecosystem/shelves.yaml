@@ -1,0 +1,95 @@
+apiVersion: suyori.io/v1
+kind: ShelfBundle
+
+policy:
+  allow_profile_overrides: false
+
+layouts:
+  - placement: home
+    shelves:
+      - id: home_anime
+        title: "My Anime"
+        source:
+          smart_view_ref: my_anime
+        max_items: 20
+        empty_behavior: show_empty
+      - id: home_show
+        title: "My Shows"
+        source:
+          smart_view_ref: my_show
+        max_items: 20
+        empty_behavior: show_empty
+      - id: home_movie
+        title: "My Movies"
+        source:
+          smart_view_ref: my_movie
+        max_items: 20
+        empty_behavior: show_empty
+  - placement: anime_home
+    shelves:
+      - id: library_anime
+        title: "My Anime"
+        source:
+          smart_view_ref: my_anime
+        max_items: 20
+        empty_behavior: show_empty
+      - id: catalog_anime
+        title: "Trending Anime"
+        source:
+          catalog_ref: trending_anime
+        max_items: 20
+        empty_behavior: show_empty
+  - placement: shows_home
+    shelves:
+      - id: library_show
+        title: "My Shows"
+        source:
+          smart_view_ref: my_show
+        max_items: 20
+        empty_behavior: show_empty
+      - id: catalog_show
+        title: "Trending Shows"
+        source:
+          catalog_ref: trending_show
+        max_items: 20
+        empty_behavior: show_empty
+  - placement: movies_home
+    shelves:
+      - id: library_movie
+        title: "My Movies"
+        source:
+          smart_view_ref: my_movie
+        max_items: 20
+        empty_behavior: show_empty
+      - id: catalog_movie
+        title: "Trending Movies"
+        source:
+          catalog_ref: trending_movie
+        max_items: 20
+        empty_behavior: show_empty
+  - placement: discover
+    shelves:
+      - id: discover_anime
+        title: "Trending Anime"
+        source:
+          catalog_ref: trending_anime
+        max_items: 20
+        empty_behavior: show_empty
+      - id: discover_show
+        title: "Trending Shows"
+        source:
+          catalog_ref: trending_show
+        max_items: 20
+        empty_behavior: show_empty
+      - id: discover_movie
+        title: "Trending Movies"
+        source:
+          catalog_ref: trending_movie
+        max_items: 20
+        empty_behavior: show_empty
+      - id: suggested_movies
+        title: "Recommended movies"
+        source:
+          catalog_ref: recommended_movies
+        max_items: 20
+        empty_behavior: show_empty

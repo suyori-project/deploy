@@ -25,6 +25,17 @@ case "${E2E_BROWSER:-both}" in
   *) echo "Expected E2E_BROWSER=chromium, firefox or both" >&2; exit 2 ;;
 esac
 export E2E_BROWSER
+case "${E2E_SUITE:-both}" in
+  both)
+    E2E_SUITE=playback "$SCRIPT_DIR/run.sh"
+    E2E_SUITE=ecosystem "$SCRIPT_DIR/run.sh"
+    exit 0
+    ;;
+  playback) export E2E_CONFIG_DIR=config ;;
+  ecosystem) export E2E_CONFIG_DIR=ecosystem ;;
+  *) echo "Expected E2E_SUITE=playback, ecosystem or both" >&2; exit 2 ;;
+esac
+export E2E_SUITE
 export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-suyori-e2e-$E2E_BROWSER-$$}"
 RUNTIME_DIR="$(mktemp -d "$SCRIPT_DIR/.runtime.XXXXXXXX")"
 export E2E_RUNTIME_DIR="$RUNTIME_DIR"
@@ -67,7 +78,7 @@ sql() {
 
 check_database() {
   local verified
-  verified=$(sql "SELECT count(*) >= 2 AND bool_and(ssl)
+  verified=$(sql "SELECT count(DISTINCT client_addr) >= 2 AND bool_and(ssl)
     FROM pg_stat_ssl JOIN pg_stat_activity USING (pid)
     WHERE datname = 'suyori' AND client_addr IS NOT NULL")
   [[ "${verified//$'\r'/}" == t ]] || { echo "PostgreSQL TLS check failed" >&2; return 1; }
@@ -88,15 +99,69 @@ wait_for_url "client-web" "http://client-web:8080/healthz"
 wait_for_url "ops-ui" "http://ops-ui:8090/healthz"
 check_database
 
+ecosystem_sql() {
+  compose exec -T postgres psql -X -U suyori -d suyori -v ON_ERROR_STOP=1 < "./ecosystem/$1.sql"
+}
+
+restart_replicas() {
+  compose kill -s SIGKILL core core-peer
+  compose start core core-peer
+  wait_for_url "core (post-restart)" "http://core:8080/readyz"
+  wait_for_url "core-peer (post-restart)" "http://core-peer:8080/readyz"
+  check_database
+
+  # Core may be ready before the web proxies have refreshed their DNS entries.
+  # Each proxy must reach the protected API and reject an anonymous request.
+  compose exec -T e2e-fixtures node --input-type=module -e '
+    import { setTimeout as wait } from "node:timers/promises";
+    async function check(host) {
+      const url = "http://" + host + ":8080/suyori.api.v1.ProfileService/ListProfiles";
+      const deadline = Date.now() + 30_000;
+      do {
+        const res = await fetch(url, {
+          method: "POST", headers: {"Content-Type":"application/json"},
+          body: "{}", redirect: "manual", signal: AbortSignal.timeout(2000),
+        }).catch(() => null);
+        await res?.body?.cancel();
+        if (res?.status === 401) return;
+        if (res && ![502,503,504].includes(res.status)) {
+          throw new Error(host + " unexpected unauthenticated status " + res.status);
+        }
+        await wait(250);
+      } while (Date.now() < deadline);
+      throw new Error(host + " protected API did not recover");
+    }
+    await Promise.all(["client-web","client-peer"].map(check));
+  '
+  echo "Ready: both web proxies rejected anonymous profile requests after restart"
+}
+
+if [[ "$E2E_SUITE" == ecosystem ]]; then
+  echo "=== Verifying tracker import, OAuth and review in $E2E_BROWSER ==="
+  compose --profile test run --rm playwright npm run test:ecosystem
+  ecosystem_sql pending
+  echo "=== Restarting both replicas with open conflicts ==="
+  restart_replicas
+  ecosystem_sql pending
+  echo "=== Verifying conflict decisions, tracker writes and release ranking in $E2E_BROWSER ==="
+  compose --profile test run --rm playwright npm run test:resolution
+  echo "=== Verifying catalog, search, SmartView and profile isolation in $E2E_BROWSER ==="
+  compose --profile test run --rm playwright npm run test:discovery
+  ecosystem_sql check
+  compose --profile test run --rm playwright npm run test:unlink
+  remaining=$(sql 'SELECT (SELECT count(*) FROM profile_tracker_links) +
+                           (SELECT count(*) FROM tracker_sync_snapshots) +
+                           (SELECT count(*) FROM tracker_oauth_states)')
+  [[ "${remaining//$'\r'/}" == 0 ]] || { echo "Retained tracker state after unlink" >&2; exit 1; }
+  echo "=== Ecosystem verified in $E2E_BROWSER ==="
+  exit 0
+fi
+
 echo "=== Verifying OIDC isolation, tracker import, deletion and outage in $E2E_BROWSER ==="
 compose --profile test run --rm playwright npm run test:phase1
 
 echo "=== Restarting both Core replicas with a pending tracker write ==="
-compose kill -s SIGKILL core core-peer
-compose start core core-peer
-wait_for_url "core-peer (post-restart)" "http://core-peer:8080/readyz"
-wait_for_url "core (post-restart)" "http://core:8080/readyz"
-check_database
+restart_replicas
 
 echo "=== Verifying sessions, playback, rooms, sync and recovery in $E2E_BROWSER ==="
 compose --profile test run --rm playwright npm run test:phase2

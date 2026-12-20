@@ -13,7 +13,7 @@ plugins:
     id: library_anilist
     config:
       graphql_url: "http://e2e-fixtures:4000/anilist/graphql"
-      oauth_authorize_url: "http://e2e-fixtures:4000/anilist/authorize"
+      oauth_authorize_url: "http://127.0.0.1:4000/anilist/authorize"
       oauth_token_url: "http://e2e-fixtures:4000/anilist/token"
       oauth_client_id: "suyori-e2e-anilist"
     secret_files:

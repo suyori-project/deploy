@@ -10,6 +10,8 @@ server:
   cors_allowed_origins:
     - "http://client-web:8080"
     - "http://client-peer:8080"
+    - "https://client-web:8443"
+    - "https://client-peer:8443"
 
 database:
   postgres:

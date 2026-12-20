@@ -1,3 +1,5 @@
+import { createAnimeFixture } from "./anime-metadata.mjs";
+import { createEcosystem } from "./ecosystem.mjs";
 import { playback } from "./playback.mjs";
 import { readFileSync } from "node:fs";
 import http from "node:http";
@@ -14,13 +16,17 @@ const oidc = createOidcProvider({
   clientId: CLIENT_ID,
   clientSecret: CLIENT_SECRET,
 });
-const anilist = createAniListFixture();
+const multi = process.env.E2E_SUITE === "ecosystem";
+const redirectUri = multi ? "https://client-web:8443/auth/tracker/callback" : undefined;
+const anilist = createAniListFixture({ empty: multi, redirectUri });
+const anime = createAnimeFixture({ origin: "http://127.0.0.1:4000" });
+const ecosystem = multi ? createEcosystem(redirectUri) : undefined;
 
 function readBody(req) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     req.on("data", (c) => chunks.push(c));
-    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+    req.on("end", () => resolve(Buffer.concat(chunks)));
     req.on("error", reject);
   });
 }
@@ -33,7 +39,12 @@ const server = http.createServer(async (req, res) => {
       res.end(JSON.stringify({ ok: true }));
       return;
     }
-    const rawBody = await readBody(req);
+    if (ecosystem?.metadata.handle(req, res)) return;
+    const bytes = await readBody(req);
+    if (ecosystem?.binary(req, res, url, bytes)) return;
+    const rawBody = bytes.toString("utf8");
+    if ((multi || url.pathname.startsWith("/metadata/art/")) && anime.handle(req, res, url, rawBody)) return;
+    if (ecosystem?.trackers.handle(req, res, url, rawBody)) return;
     if (oidc.handle(req, res, url, rawBody)) return;
     if (anilist.handle(req, res, url, rawBody)) return;
     if (playback(req, res, url, rawBody)) return;
