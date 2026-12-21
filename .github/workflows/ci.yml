@@ -95,6 +95,29 @@ jobs:
       - name: Run Chromium and Firefox against the pinned images
         run: ./e2e/run.sh
 
+  parity:
+    name: Release discovery and playback recovery
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+
+      - name: Install media and schema dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg openssl fontconfig fonts-dejavu-core
+          python3 -m pip install --no-cache-dir pyyaml jsonschema referencing
+
+      - name: Check playback recovery and airing schedules in Chromium and Firefox
+        run: E2E_SUITE=parity ./e2e/run.sh
+
   provisioning:
     name: SCIM provisioning and revocation
     runs-on: ubuntu-24.04

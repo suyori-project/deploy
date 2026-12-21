@@ -1,3 +1,4 @@
+import { parity, releases, answer } from "./discovery.mjs";
 // Test-only loopback gateway. Consume raw requests before other handlers or access logging.
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -85,7 +86,13 @@ function release(media, provider, index, high, rogue, pack) {
   const prefix = rogue ? "Unrelated.Sample" : media.title.trim().replace(/\s+/g, ".");
   const season = media.season == null ? "" : "S" + digits(media.season);
   const episode = media.episode == null || pack ? "" : "E" + digits(media.episode);
-  const title = [prefix, season + episode, quality[Number(high)]].filter(Boolean).join(".");
+  // The browser opens this episode without a worker. The WEB-DL labels match
+  // the generated AVC file and its mono AAC track.
+  const label =
+    !high && media.domain === "anime"
+      ? "240p.WEB-DL.AAC.1.0.H.264-EXAMPLE"
+      : quality[Number(high)];
+  const title = [prefix, season + episode, label].filter(Boolean).join(".");
   const source = [provider, media.domain, index, title].join("/");
   const guid = createHash("sha256").update(source).digest("hex").slice(0, 32);
   const row = {
@@ -209,12 +216,13 @@ export function createIndexFixture({
     });
   }
 
-  function search(p, q) {
+  function search(p, q, send) {
     const query = parseSearch(p, q),
       found = media.find(query.matches);
     add(p, query.title ? "title" : "id");
     const all = [];
-    if (news && p === "newznab") {
+    if (parity) all.push(...releases(found, p, query));
+    else if (news && p === "newznab") {
       if (found?.domain === "anime" && !query.pack) {
         const row = release(found, p, 2, false, false, false);
         row.title = "The.Tide.Almanac.S01E02.360p.H264.AAC.mp4";
@@ -236,17 +244,18 @@ export function createIndexFixture({
         ? row.payload.toString().trim()
         : `${base.origin}${prefix}/${row.index}/download?` +
           new URLSearchParams({ apikey: keys.get(p), link: row.guid, file: row.title });
-    if (p === "prowlarr") return ["application/json", JSON.stringify(page.map((r) => rest(r, uri(r))))];
+    const respond = (type, body) => answer(p, page, () => send(200, type, body));
+    if (p === "prowlarr") return respond("application/json", JSON.stringify(page.map((r) => rest(r, uri(r)))));
     const ns =
       p === "torznab"
         ? "http://torznab.com/schemas/2015/feed"
         : "http://www.newznab.com/DTD/2010/feeds/attributes/";
-    return [
+    return respond(
       "application/xml",
       `<?xml version="1.0" encoding="UTF-8"?><rss version="1.0" xmlns:${p}="${ns}">
       <channel><title>Prowlarr</title><${p}:response offset="${query.offset}" total="${all.length}"/>
       ${page.map((r) => item(r, uri(r))).join("")}</channel></rss>`,
-    ];
+    );
   }
 
   function resolve(path, q) {
@@ -318,7 +327,7 @@ export function createIndexFixture({
       }
       if (op === "health") return send(200, "application/json", "[]");
       if (op === "caps") return send(200, "application/xml", caps);
-      if (op === "search") return send(200, ...search(p, q));
+      if (op === "search") return search(p, q, send);
       requireValue(row?.provider === p && row.contentType !== magnet);
       if (op === "download") {
         if (q.get("t") === "get") add(p, "get");
@@ -337,7 +346,7 @@ export function createIndexFixture({
   function expectedPayload(candidateId) {
     const row = rows.get(candidateId);
     requireValue(row);
-    return { contentType: row.contentType, payload: Buffer.from(row.payload) };
+    return { contentType: row.contentType, payload: Buffer.from(row.canonical ?? row.payload) };
   }
 
   return {

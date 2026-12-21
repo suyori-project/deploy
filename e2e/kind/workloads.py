@@ -4,6 +4,7 @@ import ipaddress
 import json
 import re
 import subprocess
+from contextlib import contextmanager
 from pathlib import Path
 
 import yaml
@@ -150,10 +151,9 @@ def check_core(cluster, prefix):
     assert "suyori_pending_outbox_items" not in public
 
 
-def discovered(cluster, pod=None, *, offline=False):
+def discovered(cluster, ip=None, *, offline=False, helm=False):
     server = "127.0.0.1:8090"
-    if pod:
-        ip = cluster.resource("pod", pod)["status"]["podIP"]
+    if ip is not None:
         server = f"{ipaddress.IPv4Address(ip)}:9090"
     output = cluster.kubectl(
         "exec",
@@ -171,7 +171,9 @@ def discovered(cluster, pod=None, *, offline=False):
     )
     if not output:
         return False
-    plugins = {p["manifest"]["id"]: p for p in json.loads(output)["plugins"]}
+    rows = json.loads(output)["plugins"]
+    plugins = {p["manifest"]["id"]: p for p in rows}
+    assert len(plugins) == len(rows), "Duplicate plugin status"
 
     def healthy(name):
         return (
@@ -180,6 +182,9 @@ def discovered(cluster, pod=None, *, offline=False):
             and plugins[name].get("health") == "HEALTH_STATE_HEALTHY"
         )
 
+    # The Helm release uses the same runner but has no worker registration.
+    if helm:
+        return healthy("storage_local") and "worker_ffmpeg" not in plugins
     if offline:
         return (
             healthy("intel_rules")
@@ -189,31 +194,59 @@ def discovered(cluster, pod=None, *, offline=False):
     return healthy("worker_ffmpeg") and healthy("intel_rules")
 
 
-def core_pods(cluster):
-    pods = json.loads(
-        cluster.kubectl(
-            "get", "pods", "-l", "app.kubernetes.io/name=suyori-core", "-o", "json"
-        )
-    )["items"]
-    return {
-        p["metadata"]["name"]
-        for p in pods
-        if not p["metadata"].get("deletionTimestamp")
-        and p.get("status", {}).get("containerStatuses", [{}])[0].get("ready")
-    }
+def core_pods(cluster, *, helm=False):
+    selector = (
+        "app.kubernetes.io/instance=smoke,app.kubernetes.io/component=core"
+        if helm
+        else "app.kubernetes.io/name=suyori-core"
+    )
+    pods = json.loads(cluster.kubectl("get", "pods", "-l", selector, "-o", "json"))[
+        "items"
+    ]
+    ready_pods = {}
+    for pod in pods:
+        meta = pod["metadata"]
+        status = pod.get("status", {})
+        for container in status.get("containerStatuses", []):
+            if container["ready"] and not meta.get("deletionTimestamp"):
+                # A container restart can mask stale health without changing the pod.
+                ready_pods[meta["name"]] = (
+                    meta["uid"],
+                    container["containerID"],
+                    status["podIP"],
+                )
+    return ready_pods
 
 
-def replace(cluster, wait, images):
-    previous = core_pods(cluster)
-    assert len(previous) == 2
-    victim = min(previous)
-    # Health is replica-local. Boot a replacement with the optional worker
-    # unavailable, and query that same pod directly before and after recovery.
+def replica_health(cluster, overlay, helm, *, offline):
+    assert len(overlay) == len(helm) == 2
+    assert len({ip for _, _, ip in (*overlay.values(), *helm.values())}) == 4
+    # Query every process directly. Repeated calls through a Service could all
+    # land on a single healthy replica.
+    outcomes = [
+        discovered(cluster, ip, offline=offline, helm=is_helm)
+        for pods, is_helm in ((overlay, False), (helm, True))
+        for _, _, ip in pods.values()
+    ]
+    assert core_pods(cluster) == overlay, "Unexpected HA process change"
+    assert core_pods(cluster, helm=True) == helm, "Unexpected Helm process change"
+    if not all(outcomes):
+        return False
+    request(cluster, "suyori-plugin-runner", 50051, "healthz")
+    for prefix in ("suyori-core", "smoke-suyori"):
+        check_core(cluster, prefix)
+    return True
+
+
+@contextmanager
+def worker_outage(cluster, wait, images, *, initial=False):
     worker = "suyori-worker-ffmpeg"
+    service = cluster.resource("service", worker)["metadata"]["uid"]
+    request(cluster, worker, 8081, "healthz")
     cluster.patch("deployment", worker, {"spec": {"replicas": 0}})
     try:
         wait(
-            "worker shutdown",
+            "initial worker shutdown" if initial else "worker shutdown",
             lambda: (
                 not json.loads(
                     cluster.kubectl(
@@ -227,30 +260,60 @@ def replace(cluster, wait, images):
                 )["items"]
             ),
         )
+        assert cluster.resource("service", worker)["metadata"]["uid"] == service
+        yield
+    finally:
+        cluster.patch("deployment", worker, {"spec": {"replicas": 1}})
+    wait(
+        "initial worker rollout" if initial else "worker rollout",
+        lambda: ready(cluster, images),
+    )
+    request(cluster, worker, 8081, "healthz")
+
+
+def replace(cluster, wait, images):
+    previous = core_pods(cluster)
+    helm = core_pods(cluster, helm=True)
+    wait(
+        "initial plugin health on four Core replicas",
+        lambda: replica_health(cluster, previous, helm, offline=False),
+    )
+    # First prove that idle, already-running replicas refresh their own status.
+    # A new Core process would also probe at startup and could hide a regression.
+    with worker_outage(cluster, wait, images, initial=True):
+        wait(
+            "worker outage on both unchanged HA replicas with Helm unaffected",
+            lambda: replica_health(cluster, previous, helm, offline=True),
+            timeout=120,
+        )
+    wait(
+        "worker recovery on both unchanged HA replicas with Helm unaffected",
+        lambda: replica_health(cluster, previous, helm, offline=False),
+        timeout=120,
+    )
+
+    victim = min(previous)
+    survivor = max(previous)
+    with worker_outage(cluster, wait, images):
         cluster.kubectl("delete", "pod", victim, "--wait=false")
 
         def replaced():
             current = core_pods(cluster)
-            if (
-                victim not in current
-                and len(current) == 2
-                and len(previous & current) == 1
-            ):
-                return next(iter(current - previous))
+            if victim not in current and len(current) == 2:
+                assert current[survivor] == previous[survivor]
+                return current
             return None
 
-        fresh = wait("HA Core pod replacement", replaced, timeout=180)
+        pair = wait("HA Core pod replacement", replaced, timeout=180)
         wait(
             "worker unhealthy with runner available",
-            lambda: discovered(cluster, fresh, offline=True),
+            lambda: replica_health(cluster, pair, helm, offline=True),
+            timeout=120,
         )
-        check_core(cluster, "suyori-core")
-    finally:
-        cluster.patch("deployment", worker, {"spec": {"replicas": 1}})
-    wait("worker rollout", lambda: ready(cluster, images))
     wait(
         "restored plugin health after pod replacement",
-        lambda: discovered(cluster, fresh),
+        lambda: replica_health(cluster, pair, helm, offline=False),
+        timeout=120,
     )
     services(cluster)
     print("Verified deferred delivery persisted across a new Core pod", flush=True)

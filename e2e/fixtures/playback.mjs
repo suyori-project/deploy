@@ -1,3 +1,5 @@
+import {parity} from "./discovery.mjs";
+import { hints, matches } from "./subtitle-hints.mjs";
 import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 
@@ -31,6 +33,7 @@ export function playback(req, res, { pathname, searchParams }, rawBody) {
     res.end("1\n00:00:00,100 --> 00:00:13,000\nUn autre voyage\n");
     return true;
   }
+  if (parity && pathname === "/subtitle-observations") return send(200, hints);
   if (!pathname.startsWith("/api/v1/")) return false;
   if (req.headers["api-key"] !== apiKey || req.headers["user-agent"] !== "Suyori-Subtitles-E2E") {
     return send(403, {});
@@ -45,6 +48,9 @@ export function playback(req, res, { pathname, searchParams }, rawBody) {
     return send(200, { data: { output_formats: ["srt", "webvtt"] } });
   }
   if (pathname === "/api/v1/subtitles") {
+    if (parity && !matches(searchParams)) {
+      return send(200, { page: 1, per_page: 50, total_count: 0, total_pages: 0, data: [] });
+    }
     return send(200, {
       page: 1, per_page: 50, total_count: 1, total_pages: 1,
       data: [{ id: "8520224", type: "subtitle", attributes: {

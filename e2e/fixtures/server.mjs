@@ -5,6 +5,7 @@ import { readFileSync } from "node:fs";
 import http from "node:http";
 import { createAniListFixture } from "./anilist.mjs";
 import { createOidcProvider } from "./oidc.mjs";
+import { airingReceiver } from "./receiver.mjs";
 
 const PORT = Number(process.env.PORT || "4000");
 const ISSUER_URL = process.env.OIDC_ISSUER_URL || `http://e2e-fixtures:${PORT}`;
@@ -16,6 +17,8 @@ const oidc = createOidcProvider({
   clientId: CLIENT_ID,
   clientSecret: CLIENT_SECRET,
 });
+if (process.env.E2E_PARITY === "1") await import("./worker-stats.mjs");
+const airings = process.env.E2E_PARITY === "1" ? airingReceiver() : null;
 const multi = process.env.E2E_SUITE === "ecosystem";
 const redirectUri = multi ? "https://client-web:8443/auth/tracker/callback" : undefined;
 const anilist = createAniListFixture({ empty: multi, redirectUri });
@@ -39,6 +42,9 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { "Content-Type": "application/json" });
       res.end(JSON.stringify({ ok: true }));
       return;
+    }
+    if (airings && req.method === "GET" && url.pathname === "/admin/airings") {
+      return airings.report(res);
     }
     if (interop?.handle(req, res, url)) return;
     if (ecosystem?.metadata.handle(req, res)) return;
@@ -66,6 +72,7 @@ server.listen(PORT, "0.0.0.0", () => {
 for (const signal of ["SIGTERM", "SIGINT"]) {
   process.on(signal, async () => {
     await interop?.close();
+    airings?.close();
     server.close(() => process.exit(0));
     setTimeout(() => process.exit(0), 1000).unref();
   });

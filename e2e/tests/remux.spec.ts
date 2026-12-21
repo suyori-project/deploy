@@ -17,8 +17,8 @@ const origin = process.env.E2E_WEB_URL || "http://client-web:8080";
 const state = process.env.E2E_STATE_DIR || "/e2e-state";
 
 // Restrict the browser itself. Keep application capability detection and all
-// playback requests intact, including the fallback from MKV to fMP4.
-test("Firefox decodes and seeks losslessly remuxed fMP4 and releases the worker", async ({
+// playback requests intact, including the fallback from MKV to MP4.
+test("Firefox decodes and seeks an indexed MP4 remux and releases the worker", async ({
   request,
 }) => {
   const browser = await firefox.launch({
@@ -75,7 +75,23 @@ test("Firefox decodes and seeks losslessly remuxed fMP4 and releases the worker"
     expect(range.status()).toBe(206);
     const bytes = await range.body();
     expect(bytes.length).toBe(32768);
-    expect(bytes.includes(Buffer.from("moof"))).toBe(true);
+    expect(bytes.toString("ascii", 4, 8)).toBe("ftyp");
+    const index = bytes.indexOf("moov");
+    expect(index).toBeGreaterThan(0);
+    expect(bytes.indexOf("mdat")).toBeGreaterThan(index);
+    expect(bytes.indexOf("moof")).toBe(-1);
+    await expect
+      .poll(() =>
+        player.evaluate((video: HTMLVideoElement) => {
+          const { duration, seekable } = video;
+          return (
+            Math.abs(duration - 16) < 0.15 &&
+            seekable.length > 0 &&
+            seekable.end(seekable.length - 1) >= 15.85
+          );
+        }),
+      )
+      .toBe(true);
     expect(
       chapters.map((c: { startSeconds?: number }) =>
         Math.round(c.startSeconds || 0),

@@ -8,16 +8,18 @@ export async function leaveDuringResolution(page: Page, mediaId: string) {
     release = resolve;
   });
   let sessionId: string | undefined;
+  let status = 0;
   let completed = false;
   await page.route(
     "**/ResolvePlayback",
     async (route) => {
       const response = await route.fetch({ maxRedirects: 0 });
-      if (response.ok()) {
-        sessionId = (await response.json()).primaryStream?.sessionId;
-      }
-      await deliver;
       try {
+        status = response.status();
+        if (response.ok()) {
+          sessionId = (await response.json()).primaryStream?.sessionId;
+        }
+        if (sessionId) await deliver;
         await route.fulfill({ response });
       } finally {
         await response.dispose();
@@ -32,7 +34,9 @@ export async function leaveDuringResolution(page: Page, mediaId: string) {
       .locator(`[data-testid=media-card][data-media-id="${mediaId}"]`)
       .first()
       .click();
-    await expect.poll(() => Boolean(sessionId)).toBe(true);
+    await expect.poll(() => Boolean(sessionId) || completed).toBe(true);
+    expect(status).toBe(200);
+    expect(Boolean(sessionId)).toBe(true);
     await page.getByTestId("nav-browse").click();
     await expect(page.getByTestId("media-card").first()).toBeVisible();
     const stopped = page.waitForResponse(

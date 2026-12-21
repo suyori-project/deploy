@@ -31,7 +31,7 @@ type Stats = {
 
 // Each score is the independent sum of the selected pack's WEB-DL or REMUX signals.
 const packs = {
-  anime: { title: "The.Tide.Almanac.", points: [36, 46], count: 16 },
+  anime: { title: "The.Tide.Almanac.", points: [18 + 4, 46], count: 16 },
   show: { title: "Harbor.Signal.(TMDB).", points: [42, 52], count: 16 },
   movie: { title: "Quiet.Orbit.(TMDB).", points: [31, 68], count: 8 },
 };

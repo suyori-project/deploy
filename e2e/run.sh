@@ -31,9 +31,9 @@ case "${E2E_SUITE:-both}" in
     E2E_SUITE=ecosystem "$SCRIPT_DIR/run.sh"
     exit 0
     ;;
-  playback|interop|provisioning) export E2E_CONFIG_DIR=config ;;
+  playback|interop|provisioning|parity) export E2E_CONFIG_DIR=config ;;
   ecosystem) export E2E_CONFIG_DIR=ecosystem ;;
-  *) echo "Expected E2E_SUITE=playback, ecosystem, interop, provisioning or both" >&2; exit 2 ;;
+  *) echo "Expected E2E_SUITE=playback, ecosystem, interop, provisioning, parity or both" >&2; exit 2 ;;
 esac
 export E2E_SUITE
 export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-suyori-e2e-$E2E_BROWSER-$$}"
@@ -62,7 +62,15 @@ cleanup() {
 trap cleanup EXIT
 
 echo "=== Preparing ephemeral E2E secrets and media fixture ==="
-if [[ "$E2E_SUITE" == interop ]]; then
+if [[ "$E2E_SUITE" == parity ]]; then
+  E2E_SUITE=ecosystem bash ./prepare.sh "$RUNTIME_DIR"
+  bash ./prepare-receiver.sh "$RUNTIME_DIR"
+  bash ./make-media.sh "$RUNTIME_DIR/media"
+  bash ./parity/compatibility.sh generate "$RUNTIME_DIR"
+  chmod 0644 "$RUNTIME_DIR/media/"*
+  python3 ./parity/stack.py "$RUNTIME_DIR"
+  COMPOSE_FILE_PATH="$RUNTIME_DIR/compose.yml"
+elif [[ "$E2E_SUITE" == interop ]]; then
   E2E_SUITE=ecosystem bash ./prepare.sh "$RUNTIME_DIR"
   bash ./interop/prepare.sh "$RUNTIME_DIR"
   python3 ./interop/stack.py "$RUNTIME_DIR"
@@ -78,8 +86,14 @@ fi
 wait_for_url() {
   local label="$1" url="$2"
   for _ in $(seq 1 60); do
-    if compose exec -T e2e-fixtures node -e \
-      "fetch('$url').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))" >/dev/null 2>&1; then
+    if compose exec -T e2e-fixtures node --input-type=module -e '
+      const url = new URL(process.argv[1]);
+      const response = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(2500) });
+      if (response.status !== 200) process.exit(1);
+      if (url.pathname === "/readyz") {
+        if ((await response.json()).status !== "ready") process.exit(1);
+      } else await response.body?.cancel();
+    ' "$url" >/dev/null 2>&1; then
       echo "Ready: $label"
       return 0
     fi
@@ -160,6 +174,11 @@ restart_replicas() {
   '
   echo "Ready: both web proxies rejected anonymous profile requests after restart"
 }
+
+if [[ "$E2E_SUITE" == parity ]]; then
+  source ./parity/check.sh
+  exit 0
+fi
 
 if [[ "$E2E_SUITE" == provisioning ]]; then
   source ./provisioning/check.sh

@@ -81,12 +81,13 @@ result=$(compose exec -T postgres psql -XAt -v ON_ERROR_STOP=1 -U suyori -d suyo
 [[ "${result//$'\r'/}" == t ]] || { echo "Native database invariants failed" >&2; exit 1; }
 compose exec -T e2e-fixtures node -e '
   fetch("http://127.0.0.1:4101/counts").then(r => r.json()).then(counts => {
-    if (!(counts.probes > 0) || counts.transforms !== 0) {
-      console.error("Expected successful worker probes and zero transform requests")
+    if (!(counts.probes > 0 && counts.inspections > 0 && counts.previews > 0) ||
+        counts.transforms !== 0 || counts.previews !== counts.stops) {
+      console.error("Expected media inspection, balanced preview sessions and zero transforms")
       process.exitCode = 1
       return
     }
-    console.log("Worker probes observed with zero transform calls", counts.probes)
+    console.log("Verified native media inspection, preview cleanup and zero transforms")
   }).catch(() => {
     console.error("Worker request counters unavailable")
     process.exitCode = 1

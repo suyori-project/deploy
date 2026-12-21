@@ -30,7 +30,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: ops-ui
-          image: ghcr.io/suyori-project/ops-ui@sha256:e69d7f09ba7432084d5289de8ea8153790e93f5ee208927763aafd9c503fe558
+          image: ghcr.io/suyori-project/ops-ui@sha256:aa8607c79cb62c63be28fa6795f1e2d4bddab5a042c314db6f0043427de2c019
           env:
             - name: SUYORI_OPS_UPSTREAM
               value: "suyori-core-ops.suyori.svc.cluster.local:9090"
