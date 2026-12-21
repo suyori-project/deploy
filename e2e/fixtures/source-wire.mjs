@@ -1,3 +1,4 @@
+import { parity } from "./discovery.mjs";
 // Test-only unary Connect protobuf subset from suyori.plugin.v1.{PluginService,SourcePluginService}.
 // The messages used here contain only varints and length-delimited fields.
 import { Buffer } from "node:buffer";
@@ -54,7 +55,10 @@ function candidate(bytes) {
     id: f(1)[0]?.toString(),
     title: f(2)[0]?.toString(),
     protocol: f(3)[0],
+    infoHash: f(7)[0]?.toString(),
     uri: f(8)[0]?.toString(),
+    indexers: f(21).map((id) => id.toString()).sort(),
+    identity: f(22)[0]?.toString(),
   };
 }
 
@@ -64,8 +68,19 @@ export function decode(method, bytes) {
   switch (method) {
     case "CheckAvailability":
       return { candidates: f(1).map(candidate) };
-    case "ResolveStream":
-      return { candidate: candidate(f(1)[0]), payload: f(5)[0] };
+    case "PrewarmCandidate":
+    case "ResolveStream": {
+      const episode = fields(f(2)[0] ?? Buffer.alloc(0));
+      return {
+        candidate: candidate(f(1)[0]),
+        episode: episode(1)[0]?.toString(),
+        episodeNumber: episode(5)[0],
+        allowUncached: f(3)[0] === 1,
+        payload: f(method === "ResolveStream" ? 5 : 4)[0],
+        operation: f(6)[0]?.toString(),
+        pending: f(7)[0]?.toString(),
+      };
+    }
     case "ReleaseSourceSession":
       return { sessionId: f(1)[0]?.toString() };
     default:
@@ -95,27 +110,41 @@ export function response(method, value) {
     case "HealthCheck":
       return message([1, value ? 1 : 3], [3, field(1, Math.floor(Date.now() / 1000))]);
     case "GetSourceCapabilities":
-      // BitTorrent and NZB, instant cache checks and byte ranges.
-      return field(1, message([1, [1, 2]], [2, 1], [4, 1]));
+      // Network protocols, instant checks and range reads. Only the recovery suite supports reservations.
+      if (!parity) return field(1, message([1, [1, 2]], [2, 1], [4, 1]));
+      return field(1, message([1, [1, 2]], [2, 1], [4, 1], [5, 1], [6, 1], [7, 1]));
     case "CheckAvailability":
-      return Buffer.concat(value.map((id) => field(1, message([1, id], [2, 1]))));
-    case "ResolveStream":
-      return field(
+      return Buffer.concat(
+        value.map(({ id, state, name }) =>
+          field(1, name ? message([1, id], [2, state], [3, name]) : message([1, id], [2, state])),
+        ),
+      );
+    case "PrewarmCandidate":
+      return field(1, 1);
+    case "ResolveStream": {
+      if (value.pending) {
+        // Give the client enough time to replay the queued response before polling.
+        const progress = value.caching ? message([1, 2], [2, 47], [3, 1]) : message([1, 1], [3, 3]);
+        return message([2, progress], [3, value.pending], [4, field(1, value.expires)]);
+      }
+      const stream = field(
         1,
         message(
           [1, value.sessionId],
           [2, 2],
           [3, value.url],
-          [5, "mp4"],
-          [6, "h264"],
-          [7, "aac"],
-          [8, 1],
+          [5, value.hevc || value.mkv ? "mkv" : value.webm ? "webm" : "mp4"],
+          [6, value.hevc ? "hevc" : value.mkv || value.webm ? "av1" : "h264"],
+          [7, value.hevc ? "eac3" : value.mkv || value.webm ? "opus" : "aac"],
+          [8, value.hevc || value.mkv ? 0 : 1],
           [9, value.width],
           [10, value.height],
           [11, value.size],
           [12, 1],
         ),
       );
+      return value.cached ? Buffer.concat([stream, field(2, message([1, 3], [2, 100]))]) : stream;
+    }
     case "ReleaseSourceSession":
     case "GetRateLimitStatus":
       return Buffer.alloc(0);

@@ -30,7 +30,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: plugin-runner
-          image: ghcr.io/suyori-project/plugin-runner@sha256:e4347718635842b7a0552da6c280134720deec12a303247fcd9d946d20d6d0c9
+          image: ghcr.io/suyori-project/plugin-runner@sha256:5227c7a3f7ac9daa4941e4ec7429ec023430c81eb9a5a06828b331b673cf556b
           env:
             - name: SUYORI_LISTEN_ADDR
               value: "0.0.0.0:50051"

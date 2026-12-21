@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { createServer } from "node:https";
 
 const messages = {
+  new_episode_aired: ["New episode aired", "A new episode is available."],
   "sync.conflict": ["Library sync conflict", "A library change needs review."],
   "playback.failed": [
     "Playback unavailable",
@@ -81,6 +82,9 @@ export function receiver(tls) {
         throw new Error();
       const id = createHash("sha256").update(event_id).digest("hex");
       const event = events.get(id) || {
+        ...(event_type === "new_episode_aired"
+          ? { fingerprint: id, receivedAt: Date.now() }
+          : {}),
         type: event_type,
         plugin,
         attempts: 0,
@@ -121,6 +125,27 @@ export function receiver(tls) {
         invalid,
         events: Array.from(events.values()),
       };
+    },
+  };
+}
+
+export function airingReceiver() {
+  const hook = receiver({
+    key: readFileSync("/peer/key.pem"),
+    cert: readFileSync("/peer/cert.pem"),
+  });
+  // Only the interop suite exercises conflict retries.
+  hook.recover();
+  return {
+    close: () => hook.server.close(),
+    report(res) {
+      const { events, invalid } = hook.summary();
+      const airings = events.filter((e) => e.type === "new_episode_aired");
+      res.writeHead(200, {
+        "Content-Type": "application/json",
+        "Cache-Control": "no-store",
+      });
+      res.end(JSON.stringify({ airings, invalid }));
     },
   };
 }

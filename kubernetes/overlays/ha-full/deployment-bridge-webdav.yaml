@@ -30,7 +30,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: bridge-webdav
-          image: ghcr.io/suyori-project/bridge-webdav@sha256:bf042a4541daf42e10dc26821f89c27bda87b578bfa091c693fd81ad51f590c7
+          image: ghcr.io/suyori-project/bridge-webdav@sha256:c436aeb3f9e11c979bcea8d3826beccca041f2f5df9831987610e375b5e77b96
           imagePullPolicy: IfNotPresent
           env:
             - name: SUYORI_LISTEN_ADDR

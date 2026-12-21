@@ -1,7 +1,10 @@
+import { parity } from "./discovery.mjs";
+import { timedShow } from "./timing.mjs";
 // Data-only test routes. No dependency on the Python implementation.
 import { readFileSync } from "node:fs";
 
 export const data = JSON.parse(readFileSync(new URL("./vectors.json", import.meta.url), "utf8"));
+if (parity) timedShow(data);
 const anime = new Set([114478, 782054]);
 const missing = { success: false, status_code: 34, status_message: "Record not found." };
 const success = (data, extra = {}) => [200, { status: "success", data, ...extra }];
