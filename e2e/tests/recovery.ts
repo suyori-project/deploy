@@ -172,15 +172,16 @@ export async function checkReservationOwner(
 }
 
 export async function decode(context: BrowserContext, selection: Selection) {
-  expect(selection.primaryStream?.deliveryMode).toMatch(
-    /^DELIVERY_MODE_DIRECT_(REDIRECT|STREAM)$/,
+  expect(selection.primaryStream?.deliveryMode).toBe(
+    "DELIVERY_MODE_DIRECT_STREAM",
   );
   expect(selection.trickplay).toBeUndefined();
   const url = selection.primaryStream?.streamUrl;
-  if (url !== source + "/video.webm") throw Error("unexpected replacement URL");
+  if (!url || !url.startsWith("/media/streams/"))
+    throw Error(`unexpected replacement URL: ${url}`);
   const page = await context.newPage();
   try {
-    await page.goto("http://e2e-fixtures:4000/healthz");
+    await page.goto("https://client-web:8443/healthz");
     await page.setContent("<video muted autoplay></video>");
     const video = page.locator("video");
     await video.evaluate((v: HTMLVideoElement, src) => {

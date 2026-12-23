@@ -61,9 +61,9 @@ ecosystem_sql pending
 restart_replicas
 ecosystem_sql pending
 # Keep the initial search and first inspection ahead of subsequent cache hits.
-browser_test inspection.spec.ts
 browser_test options.spec.ts
 browser_test preview.spec.ts
+browser_test inspection.spec.ts
 wait_for_worker_health HEALTHY
 compose stop worker-ffmpeg
 wait_for_worker_health UNHEALTHY

@@ -120,6 +120,7 @@ def _make_v1_1_bom_data() -> dict:
             "name": "media-relay",
             "repository": "https://github.com/suyori-project/media-relay",
             "commit": _sha("d"),
+            "image": f"ghcr.io/suyori-project/media-relay@sha256:{'d' * 64}",
             "version": "1.1.0",
             "contract_version": "v1",
             "license_spdx": "AGPL-3.0-or-later",

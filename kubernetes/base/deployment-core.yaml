@@ -30,7 +30,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: core
-          image: ghcr.io/suyori-project/core@sha256:66d3eb7fc7ccfe1763230462be29c7175001615ed1aadcef145a6beaeb489151
+          image: ghcr.io/suyori-project/core@sha256:df4ea5b259f7ea4ff1868d60ef0f8262efcc5f530fe889625c62640cb51c4f52
           args: ["--config", "/etc/suyori/server.yaml"]
           ports:
             - name: public
@@ -38,6 +38,9 @@ spec:
               protocol: TCP
             - name: ops
               containerPort: 9090
+              protocol: TCP
+            - name: relay-control
+              containerPort: 9091
               protocol: TCP
           livenessProbe:
             httpGet:
@@ -70,6 +73,9 @@ spec:
             - name: secrets
               mountPath: /run/secrets/suyori
               readOnly: true
+            - name: media-relay-secrets
+              mountPath: /run/secrets/media-relay
+              readOnly: true
       volumes:
         - name: config
           configMap:
@@ -77,4 +83,8 @@ spec:
         - name: secrets
           secret:
             secretName: suyori-core-secrets
+            defaultMode: 0400
+        - name: media-relay-secrets
+          secret:
+            secretName: suyori-media-relay-secrets
             defaultMode: 0400

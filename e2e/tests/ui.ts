@@ -110,6 +110,16 @@ export async function openVersionsModal(page: Page, trigger: Locator) {
   }
 }
 
+export async function openEpisodeVersionsModal(page: Page, episodeCard: Locator) {
+  await episodeCard
+    .locator('button[aria-label^="More actions for episode"]')
+    .click();
+  return openVersionsModal(
+    page,
+    episodeCard.getByRole("menuitem", { name: "Choose version" }),
+  );
+}
+
 export async function revealHud(page: Page) {
   const stage = page.getByTestId("cinema-player");
   await expect(stage).toBeVisible();

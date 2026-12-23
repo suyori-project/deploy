@@ -37,6 +37,11 @@ spec:
             - name: ops
               containerPort: {{ .Values.service.opsPort }}
               protocol: TCP
+            {{- if .Values.mediaRelay.enabled }}
+            - name: relay-control
+              containerPort: {{ .Values.service.relayControlPort }}
+              protocol: TCP
+            {{- end }}
           startupProbe:
             httpGet:
               path: /healthz
@@ -69,6 +74,11 @@ spec:
             - name: secrets
               mountPath: /run/secrets/suyori
               readOnly: true
+            {{- if .Values.mediaRelay.enabled }}
+            - name: media-relay-secrets
+              mountPath: /run/secrets/media-relay
+              readOnly: true
+            {{- end }}
       volumes:
         - name: config
           configMap:
@@ -77,3 +87,9 @@ spec:
           secret:
             secretName: {{ .Values.existingSecret }}
             defaultMode: 288  # 0440
+        {{- if .Values.mediaRelay.enabled }}
+        - name: media-relay-secrets
+          secret:
+            secretName: {{ .Values.mediaRelay.existingSecret }}
+            defaultMode: 288  # 0440
+        {{- end }}

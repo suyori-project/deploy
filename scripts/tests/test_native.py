@@ -67,7 +67,7 @@ class NativeTest(unittest.TestCase):
         stack.configure(self.root)
         services = stack.load(self.root / "compose.yml")["services"]
         browser = stack.load(ROOT / "e2e/docker-compose.e2e.yml")["services"]
-        for name in ("core", "plugin-runner", "worker-ffmpeg", "client-web"):
+        for name in ("core", "media-relay", "plugin-runner", "worker-ffmpeg", "client-web"):
             self.assertEqual(services[name]["image"], browser[name]["image"])
             self.assertRegex(services[name]["image"], r"@sha256:[0-9a-f]{64}$")
         ports = {name: s["ports"] for name, s in services.items() if s.get("ports")}

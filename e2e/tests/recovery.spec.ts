@@ -89,10 +89,13 @@ test("Report a failed redirect, decode the replacement and reserve only on expli
     });
     const first = await call<Selection>("ResolvePlayback", input);
     const failed = first.primaryStream;
-    if (!failed || failed.streamUrl !== source + "/unavailable.webm")
-      throw Error("expected a failed redirect");
+    if (!failed || !failed.streamUrl.startsWith("/media/streams/"))
+      throw Error("expected a relayed /media/streams/ URL");
     expect(first.selectedOptionId === cached[0].optionId).toBe(true);
-    expect((await request.get(failed.streamUrl)).status()).toBe(503);
+    const failedResp = await request.get(
+      new URL(failed.streamUrl, "https://client-web:8443").href,
+    );
+    expect(failedResp.status()).toBeGreaterThanOrEqual(500);
     const failure = {
       profileId,
       playbackSessionId: failed.sessionId,

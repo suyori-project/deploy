@@ -50,7 +50,7 @@ services:
         aliases: [plugin-runner]
 
   plugin-runner:
-    image: ghcr.io/suyori-project/plugin-runner@sha256:5227c7a3f7ac9daa4941e4ec7429ec023430c81eb9a5a06828b331b673cf556b
+    image: ghcr.io/suyori-project/plugin-runner@sha256:2ffc5f9fda3c6455a8327068c2c193c8065c1e42292b76836794f2149ef0f91f
     depends_on:
       - e2e-fixtures
     environment:
@@ -70,10 +70,10 @@ services:
     network_mode: service:e2e-fixtures
 
   worker-ffmpeg:
-    image: ghcr.io/suyori-project/worker-ffmpeg@sha256:e587e4c30d33cc246e76cfe12c446e3c46223be4e7c93bac874d5ddfca63bc9d
+    image: ghcr.io/suyori-project/worker-ffmpeg@sha256:4e5f4a183e41bf02b98b45b1b5a668df98a149792de98af38dbe6c93c3fba8e1
     environment:
-      SUYORI_WORKER_PUBLIC_BASE_URL: "http://client-web:8080"
-      SUYORI_WORKER_ALLOWED_ORIGINS: "http://client-web:8080"
+      SUYORI_WORKER_PUBLIC_BASE_URL: "http://worker-ffmpeg:8081"
+      SUYORI_MEDIA_RELAY_ORIGIN: "http://media-relay:8082"
       SUYORI_WORKER_MAX_OUTPUT_BYTES: "16777216"
       SUYORI_WORKER_WORK_DIR: "/scratch/jobs"
       SUYORI_WORKER_HW_ACCEL: "none"
@@ -83,7 +83,7 @@ services:
       - e2e
 
   core: &core
-    image: ghcr.io/suyori-project/core@sha256:66d3eb7fc7ccfe1763230462be29c7175001615ed1aadcef145a6beaeb489151
+    image: ghcr.io/suyori-project/core@sha256:df4ea5b259f7ea4ff1868d60ef0f8262efcc5f530fe889625c62640cb51c4f52
     command: ["--config", "/etc/suyori/server.yaml"]
     depends_on:
       postgres:
@@ -97,6 +97,8 @@ services:
       - ${E2E_RUNTIME_DIR:?}/secrets/postgres_dsn:/run/secrets/postgres_dsn:ro
       - ${E2E_RUNTIME_DIR:?}/secrets/token_kek:/run/secrets/token_kek:ro
       - ${E2E_RUNTIME_DIR:?}/secrets/session_signing_key:/run/secrets/session_signing_key:ro
+      - ${E2E_RUNTIME_DIR:?}/secrets/relay_ticket_signing_key:/run/secrets/relay_ticket_signing_key:ro
+      - ${E2E_RUNTIME_DIR:?}/secrets/relay_control_auth_token:/run/secrets/relay_control_auth_token:ro
       - ${E2E_RUNTIME_DIR:?}/secrets/ca.crt:/run/secrets/ca.crt:ro
     networks:
       - e2e
@@ -104,18 +106,51 @@ services:
   core-peer:
     <<: *core
 
+  media-relay: &relay
+    image: ghcr.io/suyori-project/media-relay@sha256:3846aef90d56b88549737f457e8447338db6b83dffe7ac8ff59bfe1a94f24219
+    depends_on:
+      - core
+    environment:
+      SUYORI_MEDIA_RELAY_LISTEN: "0.0.0.0:8082"
+      SUYORI_MEDIA_RELAY_CONTROL_ENDPOINT: "http://core:9091"
+      SUYORI_MEDIA_RELAY_TICKET_SIGNING_KEY_FILE: "file:///run/secrets/relay_ticket_signing_key"
+      SUYORI_MEDIA_RELAY_CONTROL_AUTH_TOKEN_FILE: "file:///run/secrets/relay_control_auth_token"
+      SUYORI_MEDIA_RELAY_INSTANCE_ID: "relay-primary"
+      SUYORI_MEDIA_RELAY_REVOCATION_STALENESS_SECS: "30"
+      SUYORI_MEDIA_RELAY_REVOCATION_FAIL_CLOSED: "true"
+      RUST_LOG: "info"
+    volumes:
+      - ${E2E_RUNTIME_DIR:?}/secrets/relay_ticket_signing_key:/run/secrets/relay_ticket_signing_key:ro
+      - ${E2E_RUNTIME_DIR:?}/secrets/relay_control_auth_token:/run/secrets/relay_control_auth_token:ro
+    networks:
+      - e2e
+
+  media-relay-peer:
+    <<: *relay
+    depends_on:
+      - core-peer
+    environment:
+      SUYORI_MEDIA_RELAY_LISTEN: "0.0.0.0:8082"
+      SUYORI_MEDIA_RELAY_CONTROL_ENDPOINT: "http://core-peer:9091"
+      SUYORI_MEDIA_RELAY_TICKET_SIGNING_KEY_FILE: "file:///run/secrets/relay_ticket_signing_key"
+      SUYORI_MEDIA_RELAY_CONTROL_AUTH_TOKEN_FILE: "file:///run/secrets/relay_control_auth_token"
+      SUYORI_MEDIA_RELAY_INSTANCE_ID: "relay-peer"
+      SUYORI_MEDIA_RELAY_REVOCATION_STALENESS_SECS: "30"
+      SUYORI_MEDIA_RELAY_REVOCATION_FAIL_CLOSED: "true"
+      RUST_LOG: "info"
+
   client-web: &web
     volumes:
       - ${E2E_RUNTIME_DIR:?}/web/auth.conf:/etc/nginx/conf.d/auth.conf:ro
       - ${E2E_RUNTIME_DIR:?}/web:/etc/suyori-test:ro
-    image: ghcr.io/suyori-project/client-web@sha256:ad75dfa9137f3f45f3034046e6b46b7d62a75d8dff49f3fe1a182e19c6f756b1
+    image: ghcr.io/suyori-project/client-web@sha256:d7e0cf02da120a20d53850afbc82462c293297101b5dc09b08714a8a62e4b170
     depends_on:
       - core
-      - plugin-runner
+      - media-relay
     environment:
       SUYORI_WORKER_UPSTREAM: "worker-ffmpeg:8081"
       SUYORI_CORE_UPSTREAM: "core:8080"
-      SUYORI_PLUGIN_RUNNER_UPSTREAM: "plugin-runner:50051"
+      SUYORI_MEDIA_RELAY_UPSTREAM: "media-relay:8082"
     networks:
       - e2e
 
@@ -123,14 +158,14 @@ services:
     <<: *web
     depends_on:
       - core-peer
-      - plugin-runner
+      - media-relay-peer
     environment:
       SUYORI_CORE_UPSTREAM: "core-peer:8080"
-      SUYORI_PLUGIN_RUNNER_UPSTREAM: "plugin-runner:50051"
+      SUYORI_MEDIA_RELAY_UPSTREAM: "media-relay-peer:8082"
       SUYORI_WORKER_UPSTREAM: "worker-ffmpeg:8081"
 
   ops-ui:
-    image: ghcr.io/suyori-project/ops-ui@sha256:aa8607c79cb62c63be28fa6795f1e2d4bddab5a042c314db6f0043427de2c019
+    image: ghcr.io/suyori-project/ops-ui@sha256:5fb8b6a56514c394a5abb8723d3dcf98c4dd9311a119215c429ee4243b0e94c0
     depends_on:
       - core
     environment:
@@ -142,6 +177,7 @@ services:
     build:
       context: ./tests
     profiles: ["test"]
+    shm_size: "1gb"
     depends_on:
       - client-web
       - ops-ui

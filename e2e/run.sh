@@ -31,9 +31,9 @@ case "${E2E_SUITE:-both}" in
     E2E_SUITE=ecosystem "$SCRIPT_DIR/run.sh"
     exit 0
     ;;
-  playback|interop|provisioning|parity|visual) export E2E_CONFIG_DIR=config ;;
+  playback|interop|provisioning|parity|visual|webgpu) export E2E_CONFIG_DIR=config ;;
   ecosystem) export E2E_CONFIG_DIR=ecosystem ;;
-  *) echo "Expected E2E_SUITE=playback, ecosystem, interop, provisioning, parity, visual or both" >&2; exit 2 ;;
+  *) echo "Expected E2E_SUITE=playback, ecosystem, interop, provisioning, parity, visual, webgpu or both" >&2; exit 2 ;;
 esac
 export E2E_SUITE
 export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-suyori-e2e-$E2E_BROWSER-$$}"
@@ -82,6 +82,13 @@ elif [[ "$E2E_SUITE" == provisioning ]]; then
   E2E_SUITE=ecosystem bash ./prepare.sh "$RUNTIME_DIR"
   python3 ./provisioning/stack.py "$RUNTIME_DIR"
   COMPOSE_FILE_PATH="$RUNTIME_DIR/compose.yml"
+elif [[ "$E2E_SUITE" == webgpu ]]; then
+  bash ./prepare.sh "$RUNTIME_DIR"
+  rm -rf "$RUNTIME_DIR/media"
+  bash ./webgpu/make-media.sh "$RUNTIME_DIR/media"
+  chmod 0644 "$RUNTIME_DIR/media/"*
+  python3 ./webgpu/stack.py "$RUNTIME_DIR"
+  COMPOSE_FILE_PATH="$RUNTIME_DIR/compose.yml"
 else
   bash ./prepare.sh "$RUNTIME_DIR"
 fi
@@ -94,7 +101,11 @@ wait_for_url() {
       const response = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(2500) });
       if (response.status !== 200) process.exit(1);
       if (url.pathname === "/readyz") {
-        if ((await response.json()).status !== "ready") process.exit(1);
+        const text = await response.text();
+        if (text.trim().startsWith("{")) {
+          const body = JSON.parse(text);
+          if (body.status !== "ready" && body.ready !== true) process.exit(1);
+        }
       } else await response.body?.cancel();
     ' "$url" >/dev/null 2>&1; then
       echo "Ready: $label"
@@ -121,13 +132,15 @@ check_database() {
 echo "=== Building fixture and browser containers for $E2E_BROWSER ==="
 compose --profile test build
 echo "=== Starting stack ==="
-compose up -d postgres e2e-fixtures plugin-runner worker-ffmpeg core client-web ops-ui
+compose up -d postgres e2e-fixtures plugin-runner worker-ffmpeg core media-relay client-web ops-ui
 wait_for_url "e2e-fixtures" "http://127.0.0.1:4000/healthz"
 wait_for_url "plugin-runner" "http://plugin-runner:50051/healthz"
 wait_for_url "worker" "http://worker-ffmpeg:8081/healthz"
 wait_for_url "core" "http://core:8080/readyz"
-compose up -d core-peer client-peer
+wait_for_url "media-relay" "http://media-relay:8082/readyz"
+compose up -d core-peer media-relay-peer client-peer
 wait_for_url "core-peer" "http://core-peer:8080/readyz"
+wait_for_url "media-relay-peer" "http://media-relay-peer:8082/readyz"
 wait_for_url "client-peer" "http://client-peer:8080/healthz"
 wait_for_url "client-web" "http://client-web:8080/healthz"
 wait_for_url "ops-ui" "http://ops-ui:8090/healthz"
@@ -150,6 +163,8 @@ restart_replicas() {
   compose start core core-peer
   wait_for_url "core (post-restart)" "http://core:8080/readyz"
   wait_for_url "core-peer (post-restart)" "http://core-peer:8080/readyz"
+  wait_for_url "media-relay (post-restart)" "http://media-relay:8082/readyz"
+  wait_for_url "media-relay-peer (post-restart)" "http://media-relay-peer:8082/readyz"
   check_database
 
   # Core may be ready before the web proxies have refreshed their DNS entries.
@@ -211,6 +226,19 @@ if [[ "$E2E_SUITE" == ecosystem ]]; then
                            (SELECT count(*) FROM tracker_oauth_states)')
   [[ "${remaining//$'\r'/}" == 0 ]] || { echo "Retained tracker state after unlink" >&2; exit 1; }
   echo "=== Ecosystem verified in $E2E_BROWSER ==="
+  exit 0
+fi
+
+if [[ "$E2E_SUITE" == webgpu ]]; then
+  echo "=== Bootstrapping session state for real WebGPU playback E2E ==="
+  compose --profile test run --rm playwright npm run test:phase1
+  echo "=== Running real WebGPU + forced progressive fallback E2E ==="
+  compose --profile test run --rm playwright npm run test:webgpu
+  remaining=$(sql 'SELECT count(*) FROM playback_sessions')
+  [[ "${remaining//$'\r'/}" == 0 ]] || { echo "Core retained playback sessions after webgpu E2E" >&2; exit 1; }
+  leftover=$(compose exec -T worker-ffmpeg find /scratch -type f -print -quit)
+  [[ -z "$leftover" ]] || { echo "Worker retained temporary files after webgpu E2E" >&2; exit 1; }
+  echo "=== Real WebGPU & forced FFmpeg fallback E2E verified ==="
   exit 0
 fi
 

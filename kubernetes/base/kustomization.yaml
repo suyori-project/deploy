@@ -7,6 +7,8 @@ resources:
   - namespace.yaml
   - configmap.yaml
   - deployment-core.yaml
+  - deployment-media-relay.yaml
+  - hpa-media-relay.yaml
   - deployment-plugin-runner.yaml
   - deployment-client-web.yaml
   - deployment-ops-ui.yaml

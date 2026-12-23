@@ -39,6 +39,44 @@ spec:
 apiVersion: v1
 kind: Service
 metadata:
+  name: suyori-core-relay-control
+  namespace: suyori
+  labels:
+    app.kubernetes.io/name: suyori-core
+    app.kubernetes.io/component: core-relay-control
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: suyori-core
+    app.kubernetes.io/component: core
+  ports:
+    - name: relay-control
+      port: 9091
+      targetPort: relay-control
+      protocol: TCP
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: suyori-media-relay
+  namespace: suyori
+  labels:
+    app.kubernetes.io/name: suyori-media-relay
+    app.kubernetes.io/component: media-relay
+spec:
+  type: ClusterIP
+  selector:
+    app.kubernetes.io/name: suyori-media-relay
+    app.kubernetes.io/component: media-relay
+  ports:
+    - name: http
+      port: 8082
+      targetPort: http
+      protocol: TCP
+---
+apiVersion: v1
+kind: Service
+metadata:
   name: suyori-plugin-runner
   namespace: suyori
   labels:

@@ -17,7 +17,7 @@ const oidc = createOidcProvider({
   clientId: CLIENT_ID,
   clientSecret: CLIENT_SECRET,
 });
-if (process.env.E2E_PARITY === "1") await import("./worker-stats.mjs");
+if (process.env.E2E_PARITY === "1" || process.env.E2E_WORKER_STATS === "1") await import("./worker-stats.mjs");
 const airings = process.env.E2E_PARITY === "1" ? airingReceiver() : null;
 const multi = process.env.E2E_SUITE === "ecosystem";
 const redirectUri = multi ? "https://client-web:8443/auth/tracker/callback" : undefined;

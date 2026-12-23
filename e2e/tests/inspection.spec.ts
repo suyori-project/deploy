@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { details, openUser, rpc, titles } from "./ecosystem";
 
 type Sheet = {
   columns: number;
@@ -32,6 +33,7 @@ async function previewCues(text: string) {
 }
 
 test("Probe two audio tracks and ASS, decode distinct preview tiles, then revoke both assets", async ({
+  browser,
   page,
   request,
 }) => {
@@ -88,111 +90,200 @@ test("Probe two audio tracks and ASS, decode distinct preview tiles, then revoke
   expect(baseline.limit).toBeGreaterThan(0);
   expect(baseline.active).toBe(0);
   expect(baseline.inspecting).toBe(0);
-  const sourceStream = {
-    streamUrl: "http://e2e-fixtures:4000/source/tracks.mkv",
-    supportsByteRange: true,
-  };
-  const tracks = async () => {
-    const result = await request.get("http://e2e-fixtures:4000/source/stats");
-    expect(result.status()).toBe(200);
-    return (await result.json()).ranges;
-  };
-  const start = await tracks();
-  const metadata = await transform("ProbeMedia", { sourceStream });
-  expect(metadata.container).toBe("mkv");
-  expect(metadata.videoCodec).toBe("av1");
-  expect(metadata.durationSeconds).toBeCloseTo(16, 1);
-  expect(metadata.audioTracks).toMatchObject([
-    { streamIndex: 1, codec: "opus", language: "jpn" },
-    { streamIndex: 2, codec: "opus", language: "eng" },
-  ]);
-  expect(metadata.subtitleTracks).toMatchObject([
-    { streamIndex: 3, codec: "ass", language: "eng" },
-  ]);
-  expect(metadata.embeddedFontCount).toBe(1);
-  const end = await tracks();
-  const bytesRead = end.bytes - start.bytes;
-  expect(end.count - start.count).toBeGreaterThan(0);
-  expect(end.count - start.count).toBeLessThanOrEqual(32);
-  expect(end.fullReads).toBe(start.fullReads);
-  expect(bytesRead).toBeGreaterThan(0);
-  expect(bytesRead).toBeLessThanOrEqual(
-    Math.min(8 << 20, Math.floor((end.size * 15) / 16)),
+  // Direct upstream origin outside SUYORI_MEDIA_RELAY_ORIGIN must be rejected.
+  const untrusted = await request.post(
+    "http://worker-ffmpeg:8081/suyori.plugin.v1.PlaybackTransformPluginService/ProbeMedia",
+    {
+      headers: { "Connect-Protocol-Version": "1" },
+      data: {
+        sourceStream: {
+          streamUrl: "http://e2e-fixtures:4000/source/tracks.mkv",
+          supportsByteRange: true,
+        },
+      },
+    },
   );
-  expect(JSON.stringify(metadata).includes("http")).toBe(false);
-  const lease = await transform("GenerateTrickplay", {
-    sourceStream,
-    intervalSeconds: 2,
-    tileWidth: 128,
-    tileHeight: 72,
-  });
-  const sheet: Sheet = lease.trickplay;
+  expect(untrusted.status()).toBeGreaterThanOrEqual(400);
+
+  // Mint an authorized /media/streams/ URL via Core so worker-ffmpeg fetches exclusively through media-relay.
+  const actor = await openUser(browser, "alice", true);
+  let playbackSessionId = "";
+  let relayStreamUrl = "";
   try {
-    const live = await metrics();
-    expect(live).toMatchObject({
-      active: 1,
-      inspecting: 0,
-      probes: baseline.probes + 1,
-      previews: baseline.previews + 1,
-      stops: baseline.stops,
+    const { anime } = await titles(actor);
+    const media = await details(actor, anime);
+    const canonicalEpisodeId = media.episodes.find(
+      (e) =>
+        e.episodeRef.kind === "EPISODE_KIND_REGULAR" &&
+        e.episodeRef.episodeNumber === 3,
+    )?.episodeRef.canonicalEpisodeId;
+    if (!canonicalEpisodeId) throw Error("episode missing");
+    const list = await rpc<{
+      options: { optionId: string; releaseTitle: string }[];
+    }>(actor.request, "PlaybackService/ListPlaybackOptions", {
+      profileId: actor.profileId,
+      canonicalMediaId: anime,
+      canonicalEpisodeId,
+      client: {
+        platform: "tv",
+        playerEngine: "mpv",
+        directContainers: ["mkv", "webm", "mp4"],
+        videoCodecs: ["av1", "h264"],
+        audioCodecs: ["opus", "aac"],
+        maxAudioChannels: 8,
+        subtitleFormats: ["ass", "webvtt"],
+        maxHeight: 2160,
+        maxBitDepth: 10,
+        supportsChapters: true,
+        supportsEmbeddedFonts: true,
+        hdrProfiles: ["HDR_PROFILE_SDR"],
+      },
     });
-    expect(!!lease.transformSessionId).toBe(true);
-    expect(Date.parse(lease.expiresAt)).toBeGreaterThan(Date.now());
-    expect(sheet.spriteUrls).toHaveLength(1);
-    const vtt = await request.get(sheet.vttUrl);
-    expect(vtt.status()).toBe(200);
-    expect(vtt.headers()["content-type"]).toMatch(/^text\/vtt/);
-    const cues = await page.evaluate(previewCues, await vtt.text());
-    const seconds = Math.round(metadata.durationSeconds * 1000) / 1000;
-    expect(cues).toHaveLength(Math.ceil(seconds / 2));
-    expect(cues.length).toBeLessThanOrEqual(sheet.columns * sheet.rows);
-    for (const [i, cue] of cues.entries()) {
-      expect(cue.start).toBe(i * 2);
-      expect(cue.end).toBeCloseTo(Math.min(i * 2 + 2, seconds), 3);
-      const x = (i % sheet.columns) * 128;
-      const y = Math.floor(i / sheet.columns) * 72;
-      expect(cue.tile === `preview.jpg#xywh=${x},${y},128,72`).toBe(true);
+    const av1 = list.options.find((o) => o.releaseTitle.includes(".AV1."));
+    if (!av1) throw Error("missing AV1 release");
+    const resolved = await rpc<{
+      primaryStream: { sessionId: string; streamUrl: string };
+    }>(actor.request, "PlaybackService/ResolvePlayback", {
+      profileId: actor.profileId,
+      canonicalMediaId: anime,
+      canonicalEpisodeId,
+      preferredOptionId: av1.optionId,
+      client: {
+        platform: "tv",
+        playerEngine: "mpv",
+        directContainers: ["mkv", "webm", "mp4"],
+        videoCodecs: ["av1", "h264"],
+        audioCodecs: ["opus", "aac"],
+        maxAudioChannels: 8,
+        subtitleFormats: ["ass", "webvtt"],
+        maxHeight: 2160,
+        maxBitDepth: 10,
+        supportsChapters: true,
+        supportsEmbeddedFonts: true,
+        hdrProfiles: ["HDR_PROFILE_SDR"],
+      },
+    });
+    playbackSessionId = resolved.primaryStream.sessionId;
+    expect(resolved.primaryStream.streamUrl.startsWith("/media/streams/")).toBe(
+      true,
+    );
+    relayStreamUrl = "http://media-relay:8082" + resolved.primaryStream.streamUrl;
+
+    const baselineAfterResolve = await metrics();
+    const sourceStream = {
+      streamUrl: relayStreamUrl,
+      supportsByteRange: true,
+    };
+    const tracks = async () => {
+      const result = await request.get("http://e2e-fixtures:4000/source/stats");
+      expect(result.status()).toBe(200);
+      return (await result.json()).ranges;
+    };
+    const start = await tracks();
+    const metadata = await transform("ProbeMedia", { sourceStream });
+    expect(metadata.container).toBe("mkv");
+    expect(metadata.videoCodec).toBe("av1");
+    expect(metadata.durationSeconds).toBeCloseTo(16, 1);
+    expect(metadata.audioTracks).toMatchObject([
+      { streamIndex: 1, codec: "opus", language: "jpn" },
+      { streamIndex: 2, codec: "opus", language: "eng" },
+    ]);
+    expect(metadata.subtitleTracks).toMatchObject([
+      { streamIndex: 3, codec: "ass", language: "eng" },
+    ]);
+    expect(metadata.embeddedFontCount).toBe(1);
+    const end = await tracks();
+    const bytesRead = end.bytes - start.bytes;
+    expect(end.count - start.count).toBeGreaterThan(0);
+    expect(end.count - start.count).toBeLessThanOrEqual(32);
+    expect(end.fullReads).toBe(start.fullReads);
+    expect(bytesRead).toBeGreaterThan(0);
+    expect(bytesRead).toBeLessThanOrEqual(
+      Math.min(8 << 20, Math.floor((end.size * 15) / 16)),
+    );
+    expect(JSON.stringify(metadata).includes("http")).toBe(false);
+    const lease = await transform("GenerateTrickplay", {
+      sourceStream,
+      intervalSeconds: 2,
+      tileWidth: 128,
+      tileHeight: 72,
+    });
+    const sheet: Sheet = lease.trickplay;
+    try {
+      const live = await metrics();
+      expect(live).toMatchObject({
+        active: baselineAfterResolve.active + 1,
+        inspecting: 0,
+        probes: baselineAfterResolve.probes + 1,
+        previews: baselineAfterResolve.previews + 1,
+        stops: baselineAfterResolve.stops,
+      });
+      expect(!!lease.transformSessionId).toBe(true);
+      expect(Date.parse(lease.expiresAt)).toBeGreaterThan(Date.now());
+      expect(sheet.spriteUrls).toHaveLength(1);
+      const vtt = await request.get(sheet.vttUrl);
+      expect(vtt.status()).toBe(200);
+      expect(vtt.headers()["content-type"]).toMatch(/^text\/vtt/);
+      const cues = await page.evaluate(previewCues, await vtt.text());
+      const seconds = Math.round(metadata.durationSeconds * 1000) / 1000;
+      expect(cues).toHaveLength(Math.ceil(seconds / 2));
+      expect(cues.length).toBeLessThanOrEqual(sheet.columns * sheet.rows);
+      for (const [i, cue] of cues.entries()) {
+        expect(cue.start).toBe(i * 2);
+        expect(cue.end).toBeCloseTo(Math.min(i * 2 + 2, seconds), 3);
+        const x = (i % sheet.columns) * 128;
+        const y = Math.floor(i / sheet.columns) * 72;
+        expect(cue.tile === `preview.jpg#xywh=${x},${y},128,72`).toBe(true);
+      }
+      expect(
+        new URL("preview.jpg", sheet.vttUrl).href === sheet.spriteUrls[0],
+      ).toBe(true);
+      const jpeg = await request.get(sheet.spriteUrls[0]);
+      expect(jpeg.status()).toBe(200);
+      expect(jpeg.headers()["content-type"]).toBe("image/jpeg");
+      expect(jpeg.headers()["cache-control"]).toContain("no-store");
+      const bytes = await jpeg.body();
+      expect(bytes.length).toBeGreaterThan(1024);
+      const pixels = await page.evaluate(async (data) => {
+        const image = new Image();
+        image.src = "data:image/jpeg;base64," + data;
+        await image.decode();
+        const c = document.createElement("canvas");
+        c.width = 256;
+        c.height = 72;
+        const ctx = c.getContext("2d")!;
+        ctx.drawImage(image, 0, 0);
+        const first = ctx.getImageData(0, 0, 128, 72).data;
+        const next = ctx.getImageData(128, 0, 128, 72).data;
+        const changed = first.reduce(
+          (n, v, i) => n + Number(Math.abs(v - next[i]) > 15),
+          0,
+        );
+        return [image.width, image.height, changed];
+      }, bytes.toString("base64"));
+      expect(pixels[0]).toBe(128 * sheet.columns);
+      expect(pixels[1]).toBe(72 * sheet.rows);
+      expect(pixels[2]).toBeGreaterThan(100);
+    } finally {
+      await transform("StopTransformSession", {
+        transformSessionId: lease.transformSessionId,
+      });
     }
-    expect(
-      new URL("preview.jpg", sheet.vttUrl).href === sheet.spriteUrls[0],
-    ).toBe(true);
-    const jpeg = await request.get(sheet.spriteUrls[0]);
-    expect(jpeg.status()).toBe(200);
-    expect(jpeg.headers()["content-type"]).toBe("image/jpeg");
-    expect(jpeg.headers()["cache-control"]).toContain("no-store");
-    const bytes = await jpeg.body();
-    expect(bytes.length).toBeGreaterThan(1024);
-    const pixels = await page.evaluate(async (data) => {
-      const image = new Image();
-      image.src = "data:image/jpeg;base64," + data;
-      await image.decode();
-      const c = document.createElement("canvas");
-      c.width = 256;
-      c.height = 72;
-      const ctx = c.getContext("2d")!;
-      ctx.drawImage(image, 0, 0);
-      const first = ctx.getImageData(0, 0, 128, 72).data;
-      const next = ctx.getImageData(128, 0, 128, 72).data;
-      const changed = first.reduce(
-        (n, v, i) => n + Number(Math.abs(v - next[i]) > 15),
-        0,
-      );
-      return [image.width, image.height, changed];
-    }, bytes.toString("base64"));
-    expect(pixels[0]).toBe(128 * sheet.columns);
-    expect(pixels[1]).toBe(72 * sheet.rows);
-    expect(pixels[2]).toBeGreaterThan(100);
-  } finally {
-    await transform("StopTransformSession", {
-      transformSessionId: lease.transformSessionId,
+    expect(await metrics()).toMatchObject({
+      active: baselineAfterResolve.active,
+      inspecting: 0,
+      stops: baselineAfterResolve.stops + 1,
     });
-  }
-  expect(await metrics()).toMatchObject({
-    active: 0,
-    inspecting: 0,
-    stops: baseline.stops + 1,
-  });
-  for (const url of [sheet.vttUrl, ...sheet.spriteUrls]) {
-    expect((await request.get(url)).status()).toBe(404);
+    for (const url of [sheet.vttUrl, ...sheet.spriteUrls]) {
+      expect((await request.get(url)).status()).toBe(404);
+    }
+  } finally {
+    if (playbackSessionId) {
+      await rpc(actor.request, "PlaybackService/StopPlaybackSession", {
+        profileId: actor.profileId,
+        playbackSessionId,
+      });
+    }
+    await actor.context.close();
   }
 });

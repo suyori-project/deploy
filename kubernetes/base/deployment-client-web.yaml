@@ -30,14 +30,14 @@ spec:
           type: RuntimeDefault
       containers:
         - name: client-web
-          image: ghcr.io/suyori-project/client-web@sha256:ad75dfa9137f3f45f3034046e6b46b7d62a75d8dff49f3fe1a182e19c6f756b1
+          image: ghcr.io/suyori-project/client-web@sha256:d7e0cf02da120a20d53850afbc82462c293297101b5dc09b08714a8a62e4b170
           env:
             - name: SUYORI_WORKER_UPSTREAM
               value: "suyori-worker-ffmpeg.suyori.svc.cluster.local:8081"
             - name: SUYORI_CORE_UPSTREAM
               value: "suyori-core-public.suyori.svc.cluster.local:8080"
-            - name: SUYORI_PLUGIN_RUNNER_UPSTREAM
-              value: "suyori-plugin-runner.suyori.svc.cluster.local:50051"
+            - name: SUYORI_MEDIA_RELAY_UPSTREAM
+              value: "suyori-media-relay.suyori.svc.cluster.local:8082"
           ports:
             - name: http
               containerPort: 8080

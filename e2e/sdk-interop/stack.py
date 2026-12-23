@@ -62,7 +62,16 @@ def configure(runtime: Path) -> None:
 
     stack = load(E2E / "docker-compose.e2e.yml")
     services = stack["services"]
-    for name in ("core-peer", "client-web", "client-peer", "ops-ui", "worker-ffmpeg", "playwright"):
+    for name in (
+        "core-peer",
+        "client-web",
+        "client-peer",
+        "media-relay",
+        "media-relay-peer",
+        "ops-ui",
+        "worker-ffmpeg",
+        "playwright",
+    ):
         services.pop(name, None)
 
     services["e2e-fixtures"]["build"]["context"] = str(E2E / "fixtures")

@@ -33,6 +33,7 @@ import sys
 
 root = Path(sys.argv[1])
 for name in ("postgres_password", "token_kek", "session_signing_key", "storage_signing_key",
+             "relay_ticket_signing_key", "relay_control_auth_token",
              "oidc_client_secret", "anilist_client_secret", "subtitle_user", "subtitle_key", "subtitle_password"):
     (root / name).write_text(token_hex(32))
 providers = root.parent / "providers"

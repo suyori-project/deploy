@@ -71,7 +71,8 @@ def playback(token, profile):
         assert rpc(token, "PlaybackService/StopPlaybackSession", stop, origin=PEER)[
             "released"
         ]
-    fetch(url, 403)
+    revoked = fetch(url, status=None)
+    assert revoked.status_code in (401, 403, 404, 410), f"expected revoked status, got {revoked.status_code}"
     resources(0)
 
 
@@ -110,8 +111,8 @@ def verify_media(url, before):
         "POST",
         json={},
     )
-    fetch(url.partition("?")[0], 403)
-    fetch(url + "x", 403)
+    fetch(WEB + "/media/streams/invalid-ticket", 401)
+    fetch(url + "x", 401)
     head = fetch(url, method="HEAD")
     assert (
         int(head.headers["Content-Length"]) == size

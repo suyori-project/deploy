@@ -12,9 +12,9 @@ import { roomSync } from "./rooms";
 import {
   assertSignedIn,
   exitPlayer,
+  openEpisodeVersionsModal,
   openSettings,
   openTitleDetails,
-  openVersionsModal,
   revealHud,
   toggleStatsForNerds,
 } from "./ui";
@@ -60,10 +60,10 @@ test.describe("Phase 2: Post-restart persistence, playback, sync-back & ops-ui",
     // 2. Card click opens Title Details with 0 ResolvePlayback calls
     await openTitleDetails(alicePage, frierenCard);
 
-    // 3. Per-episode Versions calls ListPlaybackOptions without opening a playback session
-    const { dialog: versionsDialog } = await openVersionsModal(
+    // 3. Per-episode Versions menu calls ListPlaybackOptions without opening a playback session
+    const { dialog: versionsDialog } = await openEpisodeVersionsModal(
       alicePage,
-      alicePage.getByTestId("episode-versions-button").first(),
+      alicePage.getByTestId("episode-button").first(),
     );
     await expect(versionsDialog.getByTestId("stream-option-row").first()).toBeVisible();
     await versionsDialog.getByRole("button", { name: "Close", exact: true }).click();
@@ -78,7 +78,7 @@ test.describe("Phase 2: Post-restart persistence, playback, sync-back & ops-ui",
     const video = await waitForVideo(alicePage);
     expect(
       await video.evaluate((el: HTMLVideoElement) =>
-        el.currentSrc.includes("/plugins/storage_local/files/"),
+        el.currentSrc.includes("/media/streams/"),
       ),
     ).toBe(true);
     await expect(alicePage.getByTestId("stats-for-nerds")).toHaveCount(0);
@@ -92,7 +92,7 @@ test.describe("Phase 2: Post-restart persistence, playback, sync-back & ops-ui",
       "FallbackTrace",
     );
     await expect(alicePage.getByTestId("stats-renderer")).toContainText(
-      /HTML5|Matroska/i,
+      /HTML5|Matroska|WebGPU/i,
     );
     await toggleStatsForNerds(alicePage, false);
 

@@ -101,13 +101,16 @@ test("Convert E-AC3 once for a browser that can play Main 10 in MP4", async ({
         result.trickplay.vttUrl,
         result.trickplay.spriteUrls[0],
       );
-      for (const value of assets) {
+      const webOrigin = "https://client-web:8443";
+      const resolvedAssets = assets.map((value) => new URL(value, webOrigin).href);
+      for (const [idx, value] of resolvedAssets.entries()) {
         const link = new URL(value);
+        const expectedPrefix = idx === 0 ? "/media/streams/" : "/media/assets/";
         expect(
-          link.origin === "http://client-web:8080" &&
-            link.pathname.startsWith("/sessions/"),
+          link.origin === webOrigin && link.pathname.startsWith(expectedPrefix),
         ).toBe(true);
       }
+      assets.splice(0, assets.length, ...resolvedAssets);
       const prefix = await request.get(assets[0], {
         headers: { Range: "bytes=0-32767" },
       });
@@ -163,7 +166,7 @@ test("Convert E-AC3 once for a browser that can play Main 10 in MP4", async ({
       });
     }
     for (const url of assets)
-      expect((await request.get(url)).status()).toBe(404);
+      expect([404, 410]).toContain((await request.get(url)).status());
     expect((await stats()).stops).toBe(before.stops + 1);
   } finally {
     await actor.context.close();

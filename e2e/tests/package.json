@@ -13,6 +13,7 @@
     "test:unlink": "playwright test unlink.spec.ts",
     "test:interop": "playwright test interop.spec.ts",
     "test:visual": "playwright test visual-gate.spec.ts",
+    "test:webgpu": "playwright test webgpu.spec.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

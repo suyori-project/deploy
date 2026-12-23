@@ -49,7 +49,7 @@ def configure(runtime):
 
     stack = load(E2E / "docker-compose.e2e.yml")
     services = stack["services"]
-    for name in ("core-peer", "client-peer", "ops-ui", "playwright"):
+    for name in ("core-peer", "client-peer", "media-relay-peer", "ops-ui", "playwright"):
         del services[name]
     fixture = services["e2e-fixtures"]
     fixture["build"]["context"] = str(E2E / "fixtures")

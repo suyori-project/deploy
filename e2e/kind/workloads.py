@@ -14,7 +14,9 @@ HA = ROOT / "kubernetes/overlays/ha-full"
 STATIC = {
     "suyori-operator": ("operator", 2),
     "suyori-core": ("core", 2),
+    "suyori-media-relay": ("media-relay", 2),
     "smoke-suyori-core": ("core", 2),
+    "smoke-suyori-media-relay": ("media-relay", 2),
     "suyori-client-web": ("client-web", 2),
     "suyori-plugin-runner": ("plugin-runner", 1),
     "suyori-worker-ffmpeg": ("worker-ffmpeg", 1),
@@ -25,6 +27,8 @@ STATIC = {
 }
 HEALTH = {
     "suyori-client-web": 8080,
+    "suyori-media-relay": 8082,
+    "smoke-suyori-media-relay": 8082,
     "suyori-plugin-runner": 50051,
     "suyori-worker-ffmpeg": 8081,
     "suyori-bridge-webdav": 8081,
@@ -120,7 +124,8 @@ def services(cluster):
     for service, port in HEALTH.items():
         # Both bridges return HTTP 200 with no body after a real Core RPC.
         # kubectl --raw exits nonzero on upstream errors.
-        request(cluster, service, port, "healthz")
+        path = "readyz" if "media-relay" in service else "healthz"
+        request(cluster, service, port, path)
     for prefix in ("suyori-core", "smoke-suyori"):
         check_core(cluster, prefix)
     # Both Core Deployments have two independent client addresses over TLS.
@@ -340,6 +345,18 @@ def alternative(cluster, wait, images):
             deployment["spec"]["template"]["spec"]["containers"][0]["image"]
             == images["core"]
         )
+        relay_deploy = cluster.resource("deployment", "suyori-suyori-ha-media-relay")
+        if not relay_deploy:
+            return False
+        assert (
+            relay_deploy["spec"]["template"]["spec"]["containers"][0]["image"]
+            == images["media-relay"]
+        )
+        if (relay_deploy.get("status", {}).get("readyReplicas") or 0) < 1:
+            return False
+        hpa = cluster.resource("horizontalpodautoscaler", "suyori-suyori-ha-media-relay")
+        if not hpa or hpa["spec"].get("minReplicas") != 2:
+            return False
         config = cluster.resource("configmap", "suyori-suyori-ha-config")
         plugins = yaml.safe_load(config["data"]["config.yaml"])["plugins"]
         catalogs = yaml.safe_load(config["data"].get("catalogs.yaml", "{}")).get(
@@ -349,16 +366,18 @@ def alternative(cluster, wait, images):
             c["id"] for c in catalogs
         } == {"local_anime_canonical"}
 
-    wait("operator example, plugins and SuyoriCatalog reconciliation", reconciled, timeout=180)
+    wait("operator example, media-relay, plugins and SuyoriCatalog reconciliation", reconciled, timeout=180)
     check_core(cluster, "suyori-suyori-ha")
+    request(cluster, "suyori-suyori-ha-media-relay", 8082, "readyz")
     cluster.kubectl("delete", "suyoriinstance", "suyori-ha", "--wait=false")
     wait(
-        "managed Core finalization",
+        "managed Core and media-relay finalization",
         lambda: all(
             cluster.resource(kind, name) is None
             for kind, name in (
                 ("suyoriinstance", "suyori-ha"),
                 ("deployment", "suyori-suyori-ha-core"),
+                ("deployment", "suyori-suyori-ha-media-relay"),
                 ("configmap", "suyori-suyori-ha-config"),
             )
         ),

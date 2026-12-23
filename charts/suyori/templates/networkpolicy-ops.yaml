@@ -4,11 +4,17 @@
 {{- if eq (int .Values.service.publicPort) (int .Values.service.opsPort) }}
 {{- fail "Public and Ops listeners require different ports" }}
 {{- end }}
+{{- if and .Values.mediaRelay.enabled (or (eq (int .Values.service.relayControlPort) (int .Values.service.publicPort)) (eq (int .Values.service.relayControlPort) (int .Values.service.opsPort))) }}
+{{- fail "Relay control listener must use a distinct port from public and ops listeners" }}
+{{- end }}
 {{- if and (gt (int .Values.replicaCount) 1) (not .Values.config.haMode) }}
 {{- fail "Multiple replicas require HA mode" }}
 {{- end }}
 {{- if not (regexMatch "^sha256:[a-f0-9]{64}$" .Values.image.digest) }}
 {{- fail "Set image.digest to a full SHA-256 digest" }}
+{{- end }}
+{{- if and .Values.mediaRelay.enabled (not (regexMatch "^sha256:[a-f0-9]{64}$" .Values.mediaRelay.image.digest)) }}
+{{- fail "Set mediaRelay.image.digest to a full SHA-256 digest" }}
 {{- end }}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
@@ -43,3 +49,12 @@ spec:
         - namespaceSelector:
             matchLabels:
               kubernetes.io/metadata.name: {{ .Values.networkPolicy.monitoringNamespaceName }}
+    {{- if .Values.mediaRelay.enabled }}
+    - ports:
+        - protocol: TCP
+          port: {{ .Values.service.relayControlPort }}
+      from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: media-relay
+    {{- end }}

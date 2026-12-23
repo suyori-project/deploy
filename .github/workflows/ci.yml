@@ -17,7 +17,7 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 
@@ -266,6 +266,69 @@ jobs:
         env:
           SUYORI_WAYLAND_COMPOSITOR: labwc
         run: ./e2e/native/run.sh
+
+  webgpu-e2e:
+    name: Real WebGPU playback and forced FFmpeg fallback
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install media and validation dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg fontconfig fonts-dejavu-core openssl
+          python3 -m pip install --no-cache-dir pyyaml jsonschema referencing
+      - name: Verify real HEVC 10-bit FLAC multi-audio ASS WebGPU playback and forced worker fallback
+        run: E2E_BROWSER=chromium E2E_SUITE=webgpu ./e2e/run.sh
+
+  relay-e2e:
+    name: Media relay scaling, memory, revocation and renewal
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install media and validation dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg openssl
+          python3 -m pip install --no-cache-dir pyyaml jsonschema referencing
+      - name: Verify 2-replica relay scaling, bounded memory, zero hot-path Core RPCs, revocation and renewal
+        run: ./e2e/relay/run.sh
+
+  synthetic-provider-e2e:
+    name: Synthetic custom-provider modularity
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install media and validation dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg openssl
+          python3 -m pip install --no-cache-dir pyyaml jsonschema referencing
+      - name: Verify out-of-tree synthetic plugins across Core, Relay, and stock Web Nginx
+        run: ./e2e/synthetic-provider/run.sh
 
   hygiene:
     uses: suyori-project/.github/.github/workflows/reusable-public-hygiene.yml@main

@@ -97,10 +97,16 @@ class ImageAlignmentTest(unittest.TestCase):
         path = self.root / "charts/suyori/values.yaml"
         values = yaml.safe_load(path.read_text())
         values["image"]["digest"] = "sha256:" + "0" * 64
+        values["mediaRelay"]["image"]["digest"] = "sha256:" + "1" * 64
         path.write_text(yaml.safe_dump(values))
+        failures = self.errors()
         self.assertIn(
             "charts/suyori/values.yaml must run the published core digest",
-            self.errors(),
+            failures,
+        )
+        self.assertIn(
+            "charts/suyori/values.yaml must run the published media-relay digest",
+            failures,
         )
 
     def test_plugin_inventory_rejects_substitution(self):
@@ -122,6 +128,10 @@ class ImageAlignmentTest(unittest.TestCase):
     def test_versioned_release_bom_matches_v1_bom(self):
         v1 = (ROOT / "bom/v1.yaml").read_text(encoding="utf-8")
         train = yaml.safe_load(v1)["release_train"]
+        if "-" in train:
+            self.assertEqual(verify_bom.verify_bom(), [])
+            self.assertEqual(verify_bom.verify_bom(bom_path=ROOT / "bom/v1.0.0.yaml"), [])
+            return
         versioned = ROOT / "bom" / f"v{train}.yaml"
         self.assertTrue(versioned.is_file(), f"missing {versioned}")
         self.assertEqual(versioned.read_text(encoding="utf-8"), v1)

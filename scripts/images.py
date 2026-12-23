@@ -5,7 +5,14 @@ from pathlib import Path
 
 import yaml
 
-BASE_IMAGES = {"client-web", "core", "ops-ui", "plugin-runner", "worker-ffmpeg"}
+BASE_IMAGES = {
+    "client-web",
+    "core",
+    "media-relay",
+    "ops-ui",
+    "plugin-runner",
+    "worker-ffmpeg",
+}
 BRIDGES = {"bridge-jellyfin", "bridge-webdav"}
 RUNTIME_IMAGES = BASE_IMAGES | BRIDGES
 REGISTRY = "ghcr.io/suyori-project/"
@@ -14,6 +21,9 @@ ALIASES = {
     "core-1": "core",
     "core-2": "core",
     "client-peer": "client-web",
+    "media-relay-peer": "media-relay",
+    "media-relay-1": "media-relay",
+    "media-relay-2": "media-relay",
 }
 
 
@@ -21,9 +31,11 @@ def verify_stacks(root: Path, published: dict[str, str]) -> list[str]:
     failures = []
     common = {"client-web", "plugin-runner", "ops-ui"}
     stacks = {
-        "e2e/docker-compose.e2e.yml": BASE_IMAGES | {"core-peer", "client-peer"},
-        "compose/single-node/docker-compose.yml": common | {"core"},
-        "compose/ha-postgres/docker-compose.yml": common | {"core-1", "core-2"},
+        "e2e/docker-compose.e2e.yml": BASE_IMAGES
+        | {"core-peer", "client-peer", "media-relay-peer"},
+        "compose/single-node/docker-compose.yml": common | {"core", "media-relay"},
+        "compose/ha-postgres/docker-compose.yml": common
+        | {"core-1", "core-2", "media-relay-1", "media-relay-2"},
     }
     for path, required in stacks.items():
         services = yaml.safe_load((root / path).read_text(encoding="utf-8"))["services"]
@@ -55,6 +67,13 @@ def verify_kubernetes(root: Path, published: dict[str, str]) -> list[str]:
             spec = doc.get("spec", {})
             if kind == "SuyoriInstance":
                 containers = [{"name": "core", "image": spec.get("image")}]
+                if isinstance(spec.get("media_relay"), dict):
+                    containers.append(
+                        {
+                            "name": "media-relay",
+                            "image": spec["media_relay"].get("image"),
+                        }
+                    )
             elif kind in {"Deployment", "StatefulSet", "DaemonSet"}:
                 containers = (
                     spec.get("template", {}).get("spec", {}).get("containers", [])
@@ -82,7 +101,13 @@ def verify_kubernetes(root: Path, published: dict[str, str]) -> list[str]:
     return failures
 
 
-def validate_images(root: Path, published: dict[str, str]) -> list[str]:
+def validate_images(
+    root: Path,
+    published: dict[str, str],
+    *,
+    check_manifests: bool = True,
+    require_media_relay: bool = True,
+) -> list[str]:
     failures = []
     for name, image in published.items():
         if not re.fullmatch(
@@ -91,12 +116,26 @@ def validate_images(root: Path, published: dict[str, str]) -> list[str]:
             failures.append(
                 f"Invalid immutable image reference for {name} in bom/v1.yaml"
             )
-    for name in sorted((RUNTIME_IMAGES | {"operator"}) - published.keys()):
+    required_runtime = set(RUNTIME_IMAGES | {"operator"})
+    if not require_media_relay:
+        required_runtime.discard("media-relay")
+    for name in sorted(required_runtime - published.keys()):
         failures.append(f"Missing published image for {name} in bom/v1.yaml")
+    if not check_manifests:
+        return failures
     failures.extend(verify_stacks(root, published))
     failures.extend(verify_kubernetes(root, published))
     chart = root / "charts" / "suyori" / "values.yaml"
-    cfg = yaml.safe_load(chart.read_text(encoding="utf-8"))["image"]
+    values = yaml.safe_load(chart.read_text(encoding="utf-8"))
+    cfg = values["image"]
     if f"{cfg['repository']}@{cfg.get('digest', '')}" != published.get("core"):
         failures.append("charts/suyori/values.yaml must run the published core digest")
+    relay_cfg = values.get("mediaRelay", {}).get("image", {})
+    if (
+        f"{relay_cfg.get('repository', '')}@{relay_cfg.get('digest', '')}"
+        != published.get("media-relay")
+    ):
+        failures.append(
+            "charts/suyori/values.yaml must run the published media-relay digest"
+        )
     return failures

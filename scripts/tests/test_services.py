@@ -53,9 +53,10 @@ class ServiceBindingsTest(unittest.TestCase):
         self.assertEqual(check_compose_proxies("stack", services), [])
         services["core"]["ports"].append("9090:9090")
         services["client-web"]["environment"]["SUYORI_CORE_UPSTREAM"] = "core:9090"
+        services["client-web"]["environment"]["SUYORI_PLUGIN_RUNNER_UPSTREAM"] = "plugin-runner:50051"
         services["ops-ui"]["environment"]["SUYORI_OPS_UPSTREAM"] = "core:8080"
         failures = check_compose_proxies("stack", services)
-        self.assertEqual(len(failures), 3)
+        self.assertEqual(len(failures), 4)
 
     def test_worker_requires_active_matching_transform_plugin(self):
         path = ROOT / "kubernetes/overlays/ha-full/deployment-worker-ffmpeg.yaml"

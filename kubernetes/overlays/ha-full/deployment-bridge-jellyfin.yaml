@@ -30,7 +30,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: bridge-jellyfin
-          image: ghcr.io/suyori-project/bridge-jellyfin@sha256:0984fcb091cd78477ebc2013b57f90543e2310a2f4aa0e94692c91892cc8b832
+          image: ghcr.io/suyori-project/bridge-jellyfin@sha256:0ff33541a69f37d21b15cd0e91cb542697057c601928d3b74cdb76b01571caa7
           imagePullPolicy: IfNotPresent
           env:
             - name: SUYORI_LISTEN_ADDR

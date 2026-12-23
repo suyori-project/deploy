@@ -8,7 +8,7 @@ metadata:
   namespace: suyori
 spec:
   replicas: 2
-  image: ghcr.io/suyori-project/core@sha256:66d3eb7fc7ccfe1763230462be29c7175001615ed1aadcef145a6beaeb489151
+  image: ghcr.io/suyori-project/core@sha256:df4ea5b259f7ea4ff1868d60ef0f8262efcc5f530fe889625c62640cb51c4f52
   ha_mode: true
   public_port: 8080
   ops_port: 9090
@@ -21,6 +21,20 @@ spec:
     name: suyori-security-secret
     token_encryption_key: token-kek
     session_signing_key: session-signing-key
+  media_relay:
+    image: ghcr.io/suyori-project/media-relay@sha256:3846aef90d56b88549737f457e8447338db6b83dffe7ac8ff59bfe1a94f24219
+    replicas: 2
+    port: 8082
+    control_port: 9091
+    public_base_url: /media
+    ticket_signing_secret_ref:
+      name: suyori-media-relay-secrets
+      ticket_signing_key: ticket-signing-key
+      control_auth_token_key: control-auth-token
+    autoscaling:
+      min_replicas: 2
+      max_replicas: 8
+      target_cpu_utilization_percentage: 75
   infrastructure:
     event_bus:
       backend: postgres

@@ -20,10 +20,10 @@ for variant in chart base ha; do
   echo "Validated $variant against Kubernetes $version"
 done
 
-for invalid in networkPolicy.enabled=false service.publicPort=9090 config.haMode=false image.digest=latest; do
+for invalid in networkPolicy.enabled=false service.publicPort=9090 service.relayControlPort=8080 config.haMode=false image.digest=latest mediaRelay.image.digest=latest; do
   if helm template invalid charts/suyori --set "$invalid" > /dev/null 2>&1; then
     echo "Chart accepted unsafe setting: $invalid" >&2
     exit 1
   fi
 done
-echo "Rejected four unsafe Helm configurations"
+echo "Rejected six unsafe Helm configurations"

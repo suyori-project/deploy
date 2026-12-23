@@ -1,0 +1,84 @@
+{{- if .Values.mediaRelay.enabled }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "suyori.fullname" . }}-media-relay
+  labels:
+    {{- include "suyori.mediaRelayLabels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.mediaRelay.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "suyori.mediaRelaySelectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "suyori.mediaRelaySelectorLabels" . | nindent 8 }}
+        app.kubernetes.io/part-of: suyori
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: media-relay
+          image: "{{ .Values.mediaRelay.image.repository }}@{{ required "mediaRelay.image.digest is required" .Values.mediaRelay.image.digest }}"
+          imagePullPolicy: {{ .Values.mediaRelay.image.pullPolicy }}
+          env:
+            - name: SUYORI_MEDIA_RELAY_LISTEN
+              value: "0.0.0.0:{{ .Values.mediaRelay.service.port }}"
+            - name: SUYORI_MEDIA_RELAY_CONTROL_ENDPOINT
+              value: {{ printf "http://%s-relay-control.%s.svc.cluster.local:%d" (include "suyori.fullname" .) .Release.Namespace (int .Values.service.relayControlPort) | quote }}
+            - name: SUYORI_MEDIA_RELAY_TICKET_SIGNING_KEY_FILE
+              value: {{ printf "file:///run/secrets/media-relay/%s" .Values.mediaRelay.ticketSigningKey | quote }}
+            {{- if .Values.mediaRelay.controlAuthTokenKey }}
+            - name: SUYORI_MEDIA_RELAY_CONTROL_AUTH_TOKEN_FILE
+              value: {{ printf "file:///run/secrets/media-relay/%s" .Values.mediaRelay.controlAuthTokenKey | quote }}
+            {{- end }}
+            - name: SUYORI_MEDIA_RELAY_REVOCATION_STALENESS_SECS
+              value: {{ .Values.mediaRelay.revocation.stalenessWindowSeconds | quote }}
+            - name: SUYORI_MEDIA_RELAY_REVOCATION_FAIL_CLOSED
+              value: {{ .Values.mediaRelay.revocation.failClosed | quote }}
+          ports:
+            - name: http
+              containerPort: {{ .Values.mediaRelay.service.port }}
+              protocol: TCP
+          startupProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 3
+            failureThreshold: 30
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 3
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            {{- toYaml .Values.mediaRelay.resources | nindent 12 }}
+          volumeMounts:
+            - name: media-relay-secrets
+              mountPath: /run/secrets/media-relay
+              readOnly: true
+      volumes:
+        - name: media-relay-secrets
+          secret:
+            secretName: {{ .Values.mediaRelay.existingSecret }}
+            defaultMode: 288  # 0440
+{{- end }}
