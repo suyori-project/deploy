@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { frames, seek, waitForVideo } from "./playback";
+import { openVersionsModal, revealHud } from "./ui";
 
 type Option = {
   optionId: string;
@@ -8,7 +9,7 @@ type Option = {
   dualAudio?: boolean;
 };
 
-export async function quickFilters(
+export async function inspectStreamSelector(
   page: Page,
   video: Locator,
   episodeId: string,
@@ -19,65 +20,54 @@ export async function quickFilters(
   if (!stereo || !dual || stereo.optionId === dual.optionId) {
     throw new Error("Expected separate stereo and dual-audio releases");
   }
-  const current = await video.evaluate(
-    (el: HTMLVideoElement) => el.videoHeight,
+  await seek(video, 11.5);
+  await revealHud(page);
+  const { dialog } = await openVersionsModal(
+    page,
+    page.getByTestId("player-versions-button"),
   );
-  const choices = page.getByTestId("version-option");
-  const picker = page.getByTestId("version-picker");
-  const modes = [
-    { id: "quick-stereo", target: stereo },
-    { id: "quick-dual", target: dual },
-  ];
-  if (current === stereo.height) modes.reverse();
-  for (const { id, target } of modes) {
-    if (await choices.first().isVisible()) await picker.click();
-    await seek(video, 8.5);
-    const toggler = page.getByTestId(id);
-    await expect(toggler).toHaveAttribute("aria-pressed", "false");
-    const resolving = page.waitForResponse((r) =>
-      r.url().endsWith("/ResolvePlayback"),
-    );
-    await toggler.click();
-    const response = await resolving;
-    expect(response.status()).toBe(200);
-    const request = response.request().postDataJSON();
-    expect(request.canonicalEpisodeId).toBe(episodeId);
-    expect(request.preferredOptionId).toBe(target.optionId);
-    expect((await response.json()).selectedOptionId).toBe(target.optionId);
-    await waitForVideo(page);
-    await expect
-      .poll(() =>
-        video.evaluate(
-          (el: HTMLVideoElement, height) =>
-            el.videoHeight === height &&
-            !el.seeking &&
-            el.paused &&
-            Math.abs(el.currentTime - 8.5) < 0.2,
-          target.height,
-        ),
-      )
-      .toBe(true);
-    await expect(toggler).toHaveAttribute("aria-pressed", "true");
-    await frames(video);
-    if (!(await choices.first().isVisible())) await picker.click();
-    await expect(choices).toHaveCount(1);
-    await expect(choices).toContainText(String(target.height));
-    await expect(choices).toHaveAttribute("aria-pressed", "true");
-    expect(/:\/\/|[?&]\w+=|\/sessions\//i.test(await choices.innerText())).toBe(
-      false,
-    );
-    await picker.click();
-    await toggler.click();
-    await expect(toggler).toHaveAttribute("aria-pressed", "false");
-    await picker.click();
-    await expect(choices).toHaveCount(2);
-    await picker.click();
+  const rows = dialog.getByTestId("stream-option-row");
+  await expect(rows).toHaveCount(2);
+  await expect(dialog.getByRole("button", { name: /^Resume from / })).toBeVisible();
+  const fromStart = dialog.getByRole("button", { name: "From the start" });
+  await expect(fromStart).toBeVisible();
+
+  // Verify manual refresh hits ListPlaybackOptions with bypassDiscoveryCache=true.
+  const refreshed = page.waitForResponse(
+    (r) =>
+      r.url().endsWith("/ListPlaybackOptions") &&
+      r.request().postDataJSON()?.bypassDiscoveryCache === true,
+  );
+  await dialog.getByRole("button", { name: "Refresh versions" }).click();
+  expect((await refreshed).status()).toBe(200);
+
+  for (const label of await rows.allInnerTexts()) {
+    expect(/:\/\/|[?&]\w+=|\/sessions\//i.test(label)).toBe(false);
   }
-  for (const id of ["quick-direct", "quick-sdr", "quick-hide-remux"]) {
-    const button = page.getByTestId(id);
-    await button.click();
-    await expect(button).toHaveAttribute("aria-pressed", "true");
-    await button.click();
-    await expect(button).toHaveAttribute("aria-pressed", "false");
-  }
+  await expect(rows.filter({ hasText: "Dual Audio" })).toHaveCount(1);
+
+  // Select "From the start" and switch to the dual-audio release.
+  await fromStart.click();
+  await expect(fromStart).toHaveAttribute("aria-pressed", "true");
+  const resolving = page.waitForResponse((r) =>
+    r.url().endsWith("/ResolvePlayback"),
+  );
+  await rows.filter({ hasText: `${dual.height}p` }).click();
+  const response = await resolving;
+  expect(response.status()).toBe(200);
+  const request = response.request().postDataJSON();
+  expect(request.canonicalEpisodeId).toBe(episodeId);
+  expect(request.preferredOptionId).toBe(dual.optionId);
+  expect((await response.json()).selectedOptionId).toBe(dual.optionId);
+  await waitForVideo(page);
+  await expect
+    .poll(() =>
+      video.evaluate(
+        (el: HTMLVideoElement, height) =>
+          el.videoHeight === height && el.currentTime < 2,
+        dual.height,
+      ),
+    )
+    .toBe(true);
+  await frames(video);
 }

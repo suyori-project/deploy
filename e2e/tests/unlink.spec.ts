@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { openUser, profile, titles } from "./ecosystem";
+import { openSettings } from "./ui";
 
 test("Unlinking each tracker preserves the library and other account links", async ({
   browser,
@@ -14,7 +15,7 @@ test("Unlinking each tracker preserves the library and other account links", asy
       "library_mal",
       "library_anilist",
     ]);
-    await page.getByTestId("nav-settings").click();
+    await openSettings(page, "Trackers & Sync");
     for (const plugin of [...remaining]) {
       const row = page.locator(
         `[data-testid=tracker-link][data-plugin-id="${plugin}"]`,
@@ -35,7 +36,7 @@ test("Unlinking each tracker preserves the library and other account links", asy
       );
     }
     await page.reload();
-    await page.getByTestId("nav-settings").click();
+    await openSettings(page, "Trackers & Sync");
     await expect(
       page.getByTestId("tracker-plugin-input").locator("option"),
     ).toHaveCount(4);

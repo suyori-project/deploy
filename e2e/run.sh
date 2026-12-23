@@ -31,9 +31,9 @@ case "${E2E_SUITE:-both}" in
     E2E_SUITE=ecosystem "$SCRIPT_DIR/run.sh"
     exit 0
     ;;
-  playback|interop|provisioning|parity) export E2E_CONFIG_DIR=config ;;
+  playback|interop|provisioning|parity|visual) export E2E_CONFIG_DIR=config ;;
   ecosystem) export E2E_CONFIG_DIR=ecosystem ;;
-  *) echo "Expected E2E_SUITE=playback, ecosystem, interop, provisioning, parity or both" >&2; exit 2 ;;
+  *) echo "Expected E2E_SUITE=playback, ecosystem, interop, provisioning, parity, visual or both" >&2; exit 2 ;;
 esac
 export E2E_SUITE
 export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-suyori-e2e-$E2E_BROWSER-$$}"
@@ -44,6 +44,9 @@ else
   RUNTIME_DIR="$(mktemp -d "$SCRIPT_DIR/.runtime.XXXXXXXX")"
 fi
 export E2E_RUNTIME_DIR="$RUNTIME_DIR"
+export E2E_VISUAL_HOST_DIR="${E2E_VISUAL_HOST_DIR:-$SCRIPT_DIR/.visual-artifacts}"
+mkdir -p "$E2E_VISUAL_HOST_DIR"
+chmod 0777 "$E2E_VISUAL_HOST_DIR" || true
 
 COMPOSE_FILE_PATH="$SCRIPT_DIR/docker-compose.e2e.yml"
 compose() {
@@ -211,6 +214,19 @@ if [[ "$E2E_SUITE" == ecosystem ]]; then
   exit 0
 fi
 
+if [[ "$E2E_SUITE" == visual ]]; then
+  echo "=== Bootstrapping session state for multi-viewport visual gate ==="
+  compose --profile test run --rm playwright npm run test:phase1
+  echo "=== Running multi-viewport visual verification gate in $E2E_BROWSER ==="
+  compose --profile test run --rm playwright npm run test:visual
+  remaining=$(sql 'SELECT count(*) FROM playback_sessions')
+  [[ "${remaining//$'\r'/}" == 0 ]] || { echo "Core retained playback sessions after visual gate" >&2; exit 1; }
+  leftover=$(compose exec -T worker-ffmpeg find /scratch -type f -print -quit)
+  [[ -z "$leftover" ]] || { echo "Worker retained temporary files after visual gate" >&2; exit 1; }
+  echo "=== Visual verification gate passed in $E2E_BROWSER ==="
+  exit 0
+fi
+
 echo "=== Verifying OIDC isolation, tracker import, deletion and outage in $E2E_BROWSER ==="
 compose --profile test run --rm playwright npm run test:phase1
 
@@ -225,6 +241,10 @@ if [[ "$E2E_BROWSER" == firefox ]]; then
 fi
 echo "=== Verifying profiles, Matroska, quick filters, manual versions and offline replay in $E2E_BROWSER ==="
 compose --profile test run --rm playwright npm run test:versions
+if [[ "$E2E_BROWSER" == chromium ]]; then
+  echo "=== Running multi-viewport visual verification gate in $E2E_BROWSER ==="
+  compose --profile test run --rm playwright npm run test:visual
+fi
 remaining=$(sql 'SELECT count(*) FROM playback_sessions')
 [[ "${remaining//$'\r'/}" == 0 ]] || { echo "Core retained playback sessions after teardown" >&2; exit 1; }
 leftover=$(compose exec -T worker-ffmpeg find /scratch -type f -print -quit)

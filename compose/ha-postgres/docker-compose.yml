@@ -82,7 +82,7 @@ services:
       - "8082:8080"
 
   client-web:
-    image: ghcr.io/suyori-project/client-web@sha256:2d14c5e1c1b8bfd1ee21f12ebd67b919f52e44c55e0a625442f1ef269e588262
+    image: ghcr.io/suyori-project/client-web@sha256:ab33a2f98cb9bf9afae697ecad059987bcdaf9f7820045ee3aaae2a73fe9d3df
     restart: unless-stopped
     depends_on:
       - core-1

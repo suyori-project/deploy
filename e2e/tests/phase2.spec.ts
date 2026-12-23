@@ -1,14 +1,23 @@
 import { verifyRecovery } from "./health";
 import { recoverAfterRestart } from "./outbox";
 import {
+  chooseCaption,
   clearLibraryFields,
   frames,
-  waitForVideo,
   styledSubtitles,
-  chooseCaption,
+  waitForVideo,
   watchErrors,
 } from "./playback";
 import { roomSync } from "./rooms";
+import {
+  assertSignedIn,
+  exitPlayer,
+  openSettings,
+  openTitleDetails,
+  openVersionsModal,
+  revealHud,
+  toggleStatsForNerds,
+} from "./ui";
 import fs from "node:fs";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
@@ -19,7 +28,7 @@ const FIXTURES_URL = process.env.E2E_FIXTURES_URL || "http://e2e-fixtures:4000";
 const STATE_DIR = process.env.E2E_STATE_DIR || "/e2e-state";
 
 test.describe("Phase 2: Post-restart persistence, playback, sync-back & ops-ui", () => {
-  test("session & library survive core restart, video decodes with subtitles, progress syncs to AniList, and ops-ui reflects circuit breaker", async ({
+  test("session & library survive core restart, Title Details & Cinema Player HUD work end-to-end, progress syncs to AniList, and ops-ui reflects circuit breaker", async ({
     browser,
     request,
   }) => {
@@ -34,26 +43,37 @@ test.describe("Phase 2: Post-restart persistence, playback, sync-back & ops-ui",
     const errors = watchErrors(alicePage);
     await alicePage.goto(WEB_URL);
 
-    await expect(alicePage.getByTestId("user-display-name")).toContainText(
-      "Alice Operator",
-    );
-    await expect(
-      alicePage.getByText("Frieren: Beyond Journey's End").first(),
-    ).toBeVisible();
-    await expect(alicePage.getByText("Solo Leveling")).toHaveCount(0);
-
-    const poster = alicePage
+    await assertSignedIn(alicePage, "Alice Operator");
+    const frierenCard = alicePage
       .getByTestId("media-card")
       .filter({ hasText: "Frieren: Beyond Journey's End" })
-      .first()
-      .locator("img");
+      .first();
+    await expect(frierenCard).toBeVisible();
+    await expect(alicePage.getByText("Solo Leveling")).toHaveCount(0);
+
+    const poster = frierenCard.locator("img");
     await expect
       .poll(() => poster.evaluate((img: HTMLImageElement) => img.naturalWidth))
       .toBeGreaterThan(0);
     await verifyRecovery(request);
 
-    // 2. Open Frieren, verify real HTML5 <video> decoding, seeking, and WebVTT subtitles
-    await alicePage.getByText("Frieren: Beyond Journey's End").first().click();
+    // 2. Card click opens Title Details with 0 ResolvePlayback calls
+    await openTitleDetails(alicePage, frierenCard);
+
+    // 3. Per-episode Versions calls ListPlaybackOptions without opening a playback session
+    const { dialog: versionsDialog } = await openVersionsModal(
+      alicePage,
+      alicePage.getByTestId("episode-versions-button").first(),
+    );
+    await expect(versionsDialog.getByTestId("stream-option-row").first()).toBeVisible();
+    await versionsDialog.getByRole("button", { name: "Close", exact: true }).click();
+    await expect(versionsDialog).toBeHidden();
+
+    // 4. Inline library notes & score edit on Title Details
+    await clearLibraryFields(alicePage);
+
+    // 5. 1-click best-ranked playback opens Cinema Player (zero native controls, hidden diagnostics)
+    await alicePage.getByTestId("detail-play-button").click();
 
     const video = await waitForVideo(alicePage);
     expect(
@@ -61,10 +81,36 @@ test.describe("Phase 2: Post-restart persistence, playback, sync-back & ops-ui",
         el.currentSrc.includes("/plugins/storage_local/files/"),
       ),
     ).toBe(true);
+    await expect(alicePage.getByTestId("stats-for-nerds")).toHaveCount(0);
+    expect(
+      (await alicePage.locator("body").innerText()).includes("FallbackTrace"),
+    ).toBe(false);
+
+    // Verify Stats for Nerds opens only via the secondary settings gear menu
+    await toggleStatsForNerds(alicePage, true);
+    await expect(alicePage.getByTestId("stats-for-nerds")).toContainText(
+      "FallbackTrace",
+    );
+    await expect(alicePage.getByTestId("stats-renderer")).toContainText(
+      /HTML5|Matroska/i,
+    );
+    await toggleStatsForNerds(alicePage, false);
+
+    // Verify HUD auto-hides while playing and reveals on pointer motion
+    await video.evaluate(async (el: HTMLVideoElement) => {
+      el.muted = true;
+      await el.play();
+    });
+    await expect(alicePage.getByTestId("cinema-hud")).toHaveAttribute(
+      "data-hud-visible",
+      "false",
+      { timeout: 6_000 },
+    );
+    await revealHud(alicePage);
+
     await frames(video);
     await styledSubtitles(alicePage, video);
     await roomSync(browser, alicePage, video, STATE_DIR);
-    await clearLibraryFields(alicePage);
     await chooseCaption(alicePage, /SRT/i);
     await video.evaluate((v: HTMLVideoElement) => {
       v.currentTime = 2;
@@ -82,7 +128,6 @@ test.describe("Phase 2: Post-restart persistence, playback, sync-back & ops-ui",
       .toContain("Un autre voyage");
     expect(errors).toEqual([]);
     await chooseCaption(alicePage, /VTT/i);
-    // Seek into subtitle window (2.0s) and verify live subtitle cue renders
     await video.evaluate((el) => {
       const v = el as HTMLVideoElement;
       v.pause();
@@ -97,7 +142,6 @@ test.describe("Phase 2: Post-restart persistence, playback, sync-back & ops-ui",
         r.url().endsWith("/ReportPlaybackProgress") &&
         r.request().postDataJSON().positionSeconds >= 14,
     );
-    // Seek past 90% completion threshold and pause so ReportPlaybackProgress auto-marks watched & syncs back
     await video.evaluate((el) => {
       const v = el as HTMLVideoElement;
       v.currentTime = Math.max(0.5, v.duration * 0.92);
@@ -105,14 +149,9 @@ test.describe("Phase 2: Post-restart persistence, playback, sync-back & ops-ui",
     });
 
     expect((await watched).status()).toBe(200);
-    // Verify the public stop RPC completes on leaving the player.
-    const stopped = alicePage.waitForResponse((r) =>
-      r.url().endsWith("/StopPlaybackSession"),
-    );
-    await alicePage.getByTestId("nav-browse").click();
-    expect((await (await stopped).json()).released).toBe(true);
+    await exitPlayer(alicePage);
 
-    // 3. Verify real outbound progress sync-back recorded on AniList fixture
+    // 6. Verify real outbound progress sync-back recorded on AniList fixture
     await expect
       .poll(
         async () => {
@@ -134,12 +173,12 @@ test.describe("Phase 2: Post-restart persistence, playback, sync-back & ops-ui",
       )
       .toBeTruthy();
 
-    // 4. Fault injection: fail AniList GraphQL to trip circuit breaker (threshold=5, cooldown=5s)
+    // 7. Fault injection: fail AniList GraphQL to trip circuit breaker (threshold=5, cooldown=5s)
     await request.post(`${FIXTURES_URL}/admin/faults`, {
       data: { failAniListGraphql: true },
     });
 
-    await alicePage.getByTestId("nav-settings").click();
+    await openSettings(alicePage, "Trackers & Sync");
     for (let i = 0; i < 6; i += 1) {
       const syncing = alicePage.waitForResponse((r) =>
         r.url().endsWith("/TriggerLibrarySync"),
@@ -169,7 +208,7 @@ test.describe("Phase 2: Post-restart persistence, playback, sync-back & ops-ui",
     });
     await expect(trackerRow).toContainText(/OPEN|DEGRADED|UNHEALTHY/i);
 
-    // 5. Restore upstream AniList, wait out 5s circuit-breaker cooldown, verify clean recovery
+    // 8. Restore upstream AniList, wait out 5s circuit-breaker cooldown, verify clean recovery
     await request.post(`${FIXTURES_URL}/admin/faults`, {
       data: { failAniListGraphql: false },
     });

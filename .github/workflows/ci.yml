@@ -95,6 +95,15 @@ jobs:
       - name: Run Chromium and Firefox against the pinned images
         run: ./e2e/run.sh
 
+      - name: Upload multi-viewport visual verification screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-visual-screenshots
+          path: e2e/.visual-artifacts
+          if-no-files-found: warn
+          retention-days: 14
+
   parity:
     name: Release discovery and playback recovery
     runs-on: ubuntu-24.04
@@ -190,10 +199,16 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            cmake ffmpeg fontconfig fonts-dejavu-core libwayland-dev libxkbcommon-dev openssl pkg-config
+            cmake ffmpeg fontconfig fonts-dejavu-core labwc libegl1 \
+            libfontconfig1-dev libfreetype-dev libgl1-mesa-dri libmpv2 \
+            libvulkan1 libwayland-dev libxcb-xkb-dev libxcb1-dev \
+            libxkbcommon-dev libxkbcommon-x11-dev mesa-vulkan-drivers \
+            openssl pkg-config
           python3 -m pip install --no-cache-dir pyyaml jsonschema referencing
 
-      - name: Verify client-core and both native capability exports
+      - name: Verify client-core, GPUI Wayland composition, and Android native clients
+        env:
+          SUYORI_WAYLAND_COMPOSITOR: labwc
         run: ./e2e/native/run.sh
 
   hygiene:

@@ -12,6 +12,7 @@ import {
   titles,
 } from "./ecosystem";
 import { assertReleaseRanking } from "./ranking";
+import { openSettings } from "./ui";
 
 test("Pending field choices survive restart and converge on AniList and MAL", async ({
   browser,
@@ -24,13 +25,13 @@ test("Pending field choices survive restart and converge on AniList and MAL", as
     const { page } = alice;
     const ids = await titles(alice);
     await noAccess(bob, alice.profileId);
-    await page.getByTestId("nav-settings").click();
+    await openSettings(page, "Trackers & Sync");
     await expect(page.getByTestId("sync-conflict-item")).toHaveCount(3);
     await expect(page.getByTestId("tracker-link")).toHaveCount(4);
     for (const [field, button, local, upstream] of [
-      ["notes", "Keep Local", "Local choice", "Remote choice"],
-      ["progress_count", "Keep Merged", "2", "3"],
-      ["score_normalized", "Keep Remote", "80", "90"],
+      ["Notes", "Keep mine", "Local choice", "Remote choice"],
+      ["Episodes watched", "Merge", "2", "3"],
+      ["Score", "Use MyAnimeList", "80", "90"],
     ]) {
       const row = page.getByRole("group", {
         name: "Review " + field + " conflict",

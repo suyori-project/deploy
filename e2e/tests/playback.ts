@@ -1,9 +1,10 @@
 import {
   expect,
-  type Locator,
   type APIRequestContext,
+  type Locator,
   type Page,
 } from "@playwright/test";
+import { revealHud } from "./ui";
 
 export async function waitForVideo(page: Page) {
   const video = page.getByTestId("player-video");
@@ -12,6 +13,7 @@ export async function waitForVideo(page: Page) {
     .poll(() =>
       video.evaluate(
         (el: HTMLVideoElement) =>
+          !el.controls &&
           el.readyState >= 2 &&
           el.videoHeight > 0 &&
           el.videoWidth > 0 &&
@@ -72,13 +74,25 @@ export async function frames(video: Locator) {
   expect(uniqueFrames).toBeGreaterThanOrEqual(3);
 }
 
-export async function chooseCaption(page: Page, format: RegExp) {
-  const chooser = page.getByTestId("subtitle-select");
-  const option = chooser.locator("option").filter({ hasText: format }).first();
-  await expect(option).toBeAttached();
-  const value = await option.getAttribute("value");
-  if (!value) throw new Error("Subtitle option was missing its track ID");
-  await chooser.selectOption(value);
+export async function chooseCaption(page: Page, format: RegExp | null) {
+  await revealHud(page);
+  const popover = page.getByTestId("track-picker-popover");
+  if (!(await popover.isVisible())) {
+    await page.getByTestId("player-tracks-button").click();
+    await expect(popover).toBeVisible();
+  }
+  if (format === null) {
+    await popover.getByTestId("subtitle-option-off").click();
+  } else {
+    const option = popover
+      .getByTestId("subtitle-option-item")
+      .filter({ hasText: format })
+      .first();
+    await expect(option).toBeVisible();
+    await option.click();
+  }
+  await popover.getByRole("button", { name: "Close tracks" }).click();
+  await expect(popover).toHaveCount(0);
 }
 
 export async function styledSubtitles(page: Page, video: Locator) {
@@ -120,13 +134,13 @@ export async function styledSubtitles(page: Page, video: Locator) {
     )
     .toBeGreaterThan(100);
   const skip = page.getByTestId("skip-segment");
-  await expect(skip).toHaveText("Skip Intro");
+  await expect(skip).toContainText("Skip Intro");
   await skip.click();
   await expect
     .poll(() => video.evaluate((el: HTMLVideoElement) => el.currentTime))
     .toBeCloseTo(5, 1);
   await expect(skip).toBeHidden();
-  await page.getByTestId("subtitle-select").selectOption("");
+  await chooseCaption(page, null);
   await expect(overlay).toHaveCount(0);
 }
 
@@ -140,17 +154,19 @@ export function watchErrors(page: Page) {
 }
 
 export async function clearLibraryFields(page: Page) {
-  const notes = page.getByTestId("library-notes-input");
-  const score = page.getByTestId("library-score-input");
   async function save(note: string, value: string) {
-    await notes.fill(note);
-    await score.fill(value);
+    await page.getByTestId("detail-edit-button").click();
+    const dialog = page.getByRole("dialog", { name: "Edit library details" });
+    await expect(dialog).toBeVisible();
+    await dialog.getByTestId("library-notes-input").fill(note);
+    await dialog.getByTestId("library-score-input").fill(value);
     const pending = page.waitForResponse((res) =>
       res.url().endsWith("/UpdateLibraryEntry"),
     );
-    await page.getByTestId("library-save-button").click();
+    await dialog.getByTestId("library-save-button").click();
     const response = await pending;
     expect(response.status()).toBe(200);
+    await expect(dialog).toBeHidden();
     return (await response.json()).entry;
   }
   const written = await save("Revisit this chapter", "40");

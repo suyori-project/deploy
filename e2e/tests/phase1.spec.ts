@@ -1,4 +1,10 @@
 import { queueDuringOutage } from "./outbox";
+import {
+  assertCleanSignIn,
+  assertSignedIn,
+  closeSettings,
+  openSettings,
+} from "./ui";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
@@ -9,6 +15,7 @@ const FIXTURES_URL = process.env.E2E_FIXTURES_URL || "http://e2e-fixtures:4000";
 const STATE_DIR = process.env.E2E_STATE_DIR || "/e2e-state";
 
 async function pullFromTracker(page: Page) {
+  await openSettings(page, "Trackers & Sync");
   const syncing = page.waitForResponse((r) =>
     r.url().endsWith("/TriggerLibrarySync"),
   );
@@ -51,19 +58,17 @@ test.describe("Phase 1: Multi-user OIDC isolation & AniList sync", () => {
     );
     expect(ops.ok()).toBe(false);
 
-    // 2. Alice signs in via real OIDC PKCE + RS256 JWKS flow
+    // 2. Alice signs in via clean OIDC flow (auto-detected server, zero protocol jargon)
     const aliceCtx = await browser.newContext({ ignoreHTTPSErrors: true });
     const alicePage = await aliceCtx.newPage();
     await alicePage.goto(WEB_URL);
-    await expect(alicePage.getByTestId("login-oidc-button")).toBeVisible();
+    await assertCleanSignIn(alicePage);
     await alicePage.getByTestId("login-oidc-button").click();
 
     await expect(alicePage.getByTestId("oidc-login-alice")).toBeVisible();
     await alicePage.getByTestId("oidc-login-alice").click();
 
-    await expect(alicePage.getByTestId("user-display-name")).toContainText(
-      "Alice Operator",
-    );
+    await assertSignedIn(alicePage, "Alice Operator");
     const profiles = await aliceCtx.request.post(
       WEB_URL + "/suyori.api.v1.ProfileService/ListProfiles",
       { data: {} },
@@ -73,7 +78,7 @@ test.describe("Phase 1: Multi-user OIDC isolation & AniList sync", () => {
     expect(aliceProfileId).toMatch(/^[0-9a-f-]{36}$/i);
 
     // 3. Alice links AniList via self-service OAuth and runs Sync Now
-    await alicePage.getByTestId("nav-settings").click();
+    await openSettings(alicePage, "Trackers & Sync");
     await expect(alicePage.getByTestId("link-tracker-button")).toBeVisible();
     await alicePage
       .getByTestId("tracker-plugin-input")
@@ -86,6 +91,7 @@ test.describe("Phase 1: Multi-user OIDC isolation & AniList sync", () => {
     await expect(alicePage.getByTestId("tracker-oauth-status")).toBeVisible();
     await pullFromTracker(alicePage);
 
+    await closeSettings(alicePage);
     await alicePage.getByTestId("nav-browse").click();
     await expect(
       alicePage.getByText("Frieren: Beyond Journey's End").first(),
@@ -113,13 +119,12 @@ test.describe("Phase 1: Multi-user OIDC isolation & AniList sync", () => {
     expect(delResp.ok()).toBeTruthy();
     expect((await delResp.json()).deleted).toBe(true);
 
-    await alicePage.getByTestId("nav-settings").click();
     const summary = await pullFromTracker(alicePage);
     const deleted = summary.deletedEntries ?? 0;
     expect([0, 1]).toContain(deleted);
     expect(summary.openConflicts ?? 0).toBe(0);
     await expect(alicePage.getByTestId("sync-summary")).toContainText(
-      "deleted: " + deleted,
+      "Last synced:",
     );
     const remaining = await aliceLibrary();
     expect(remaining).toHaveLength(1);
@@ -133,6 +138,12 @@ test.describe("Phase 1: Multi-user OIDC isolation & AniList sync", () => {
       ),
     ).toEqual([154587]);
 
+    await closeSettings(alicePage);
+    await alicePage.getByTestId("nav-library").click();
+    await expect(
+      alicePage.getByText("Frieren: Beyond Journey's End").first(),
+    ).toBeVisible();
+    await expect(alicePage.getByText("Solo Leveling")).toHaveCount(0);
     await alicePage.getByTestId("nav-browse").click();
     await expect(
       alicePage.getByText("Frieren: Beyond Journey's End").first(),
@@ -149,15 +160,13 @@ test.describe("Phase 1: Multi-user OIDC isolation & AniList sync", () => {
     const bobPage = await bobCtx.newPage();
     const peerUrl = "https://client-peer:8443";
     await bobPage.goto(peerUrl);
-    await expect(bobPage.getByTestId("login-oidc-button")).toBeVisible();
+    await assertCleanSignIn(bobPage);
     await bobPage.getByTestId("login-oidc-button").click();
 
     await expect(bobPage.getByTestId("oidc-login-bob")).toBeVisible();
     await bobPage.getByTestId("oidc-login-bob").click();
 
-    await expect(bobPage.getByTestId("user-display-name")).toContainText(
-      "Bob Member",
-    );
+    await assertSignedIn(bobPage, "Bob Member");
     await expect(
       bobPage.getByText("Frieren: Beyond Journey's End"),
     ).toHaveCount(0);
@@ -187,7 +196,7 @@ test.describe("Phase 1: Multi-user OIDC isolation & AniList sync", () => {
     expect((await last.json()).code).toBe("failed_precondition");
 
     // Bob links his own AniList and imports only his own show (Jujutsu Kaisen)
-    await bobPage.getByTestId("nav-settings").click();
+    await openSettings(bobPage, "Trackers & Sync");
     await bobPage
       .getByTestId("tracker-plugin-input")
       .selectOption("library_anilist");
@@ -198,6 +207,7 @@ test.describe("Phase 1: Multi-user OIDC isolation & AniList sync", () => {
     await expect(bobPage.getByTestId("tracker-oauth-status")).toBeVisible();
     await pullFromTracker(bobPage);
 
+    await closeSettings(bobPage);
     await bobPage.getByTestId("nav-browse").click();
     await expect(bobPage.getByText("Jujutsu Kaisen").first()).toBeVisible();
     await expect(

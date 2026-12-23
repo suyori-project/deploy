@@ -108,7 +108,7 @@ services:
     volumes:
       - ${E2E_RUNTIME_DIR:?}/web/auth.conf:/etc/nginx/conf.d/auth.conf:ro
       - ${E2E_RUNTIME_DIR:?}/web:/etc/suyori-test:ro
-    image: ghcr.io/suyori-project/client-web@sha256:2d14c5e1c1b8bfd1ee21f12ebd67b919f52e44c55e0a625442f1ef269e588262
+    image: ghcr.io/suyori-project/client-web@sha256:ab33a2f98cb9bf9afae697ecad059987bcdaf9f7820045ee3aaae2a73fe9d3df
     depends_on:
       - core
       - plugin-runner
@@ -153,8 +153,10 @@ services:
       E2E_OPS_URL: "http://ops-ui:8090"
       E2E_FIXTURES_URL: "http://e2e-fixtures:4000"
       E2E_STATE_DIR: "/e2e-state"
+      E2E_VISUAL_DIR: "/e2e-artifacts"
     volumes:
       - ${E2E_RUNTIME_DIR:?}/state:/e2e-state
+      - ${E2E_VISUAL_HOST_DIR:-./.visual-artifacts}:/e2e-artifacts
     network_mode: service:e2e-fixtures
 
 networks:

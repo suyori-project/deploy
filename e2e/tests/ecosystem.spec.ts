@@ -11,6 +11,7 @@ import {
   sync,
   titles,
 } from "./ecosystem";
+import { openSettings } from "./ui";
 
 test("Four tracker grants import three distinct domains and show three pending decisions", async ({
   browser,
@@ -97,19 +98,20 @@ test("Four tracker grants import three distinct domains and show three pending d
     expect(entry).toMatchObject({ notes: "Local choice", progressCount: 2 });
     await sync(page);
     await expect(page.getByTestId("sync-conflict-item")).toHaveCount(3);
-    for (const field of ["notes", "progress_count", "score_normalized"]) {
+    for (const fieldLabel of ["Notes", "Episodes watched", "Score"]) {
       const row = page.getByRole("group", {
-        name: "Review " + field + " conflict",
+        name: "Review " + fieldLabel + " conflict",
       });
-      await expect(row).toContainText("library_mal");
-      await expect(row).toContainText(ids.anime);
+      await expect(row).toContainText("MyAnimeList");
+      await expect(row).toContainText("The Tide Almanac");
+      await expect(row).not.toContainText(ids.anime);
     }
     expect(await remote(request, "mal", 102)).toMatchObject({
       notes: "Remote choice",
       progress: 3,
       score: 9,
     });
-    await bob.page.getByTestId("nav-settings").click();
+    await openSettings(bob.page, "Trackers & Sync");
     await expect(bob.page.getByTestId("no-conflicts-message")).toBeVisible();
     await alice.save();
     await bob.save();

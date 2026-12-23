@@ -10,6 +10,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "e2e/native"))
 import clients
+import probe_check
 import release
 import stack
 
@@ -78,3 +79,25 @@ class NativeTest(unittest.TestCase):
         self.assertEqual(server["identity"]["session_ttl_seconds"], 300)
         endpoints = {p["id"]: p["endpoint"] for p in server["plugins"]}
         self.assertEqual(endpoints["worker_ffmpeg"], "http://e2e-fixtures:4101")
+
+    def test_gpui_probe_check_rejects_unverified_or_readback_sessions(self):
+        valid = {
+            "seamless_scene_graph_verified": True,
+            "playback": {
+                "backend": "wayland",
+                "cpu_readbacks_in_render_path": 0,
+                "child_windows": 0,
+                "video_resizes": 2,
+                "moving_pixels": 400,
+                "overlay_alpha_blended_moving_pixels": 120,
+                "styled_subtitle_pixels": 250,
+            },
+        }
+        self.assertEqual(probe_check.validate_probe(valid), [])
+        for mutated in (
+            {**valid, "seamless_scene_graph_verified": False},
+            {**valid, "playback": {**valid["playback"], "cpu_readbacks_in_render_path": 1}},
+            {**valid, "playback": {**valid["playback"], "child_windows": 1}},
+            {**valid, "playback": {**valid["playback"], "styled_subtitle_pixels": 0}},
+        ):
+            self.assertTrue(probe_check.validate_probe(mutated))
