@@ -40,6 +40,7 @@ jobs:
         run: |
           python3 scripts/verify_bom.py
           python3 scripts/verify_bom.py --bom bom/v1.0.0.yaml
+          python3 scripts/verify_bom.py --bom bom/v1.1.0.yaml
           python3 -m unittest discover -s scripts/tests -v
 
   provenance:
@@ -61,12 +62,14 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends skopeo
           python3 -m pip install --no-cache-dir pyyaml
-      - name: Verify anonymous GHCR pulls and SLSA attestations for bom/v1.0.0.yaml
+      - name: Verify anonymous GHCR pulls and SLSA attestations for bom/v1.0.0.yaml and bom/v1.1.0.yaml
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           python3 scripts/verify_bom.py --bom bom/v1.0.0.yaml --check-remote
           python3 scripts/verify_images.py --bom bom/v1.0.0.yaml
+          python3 scripts/verify_bom.py --bom bom/v1.1.0.yaml --check-remote
+          python3 scripts/verify_images.py --bom bom/v1.1.0.yaml
 
   sdk-interop:
     name: Official SDK interoperability (Rust, Go, TypeScript, Python)
