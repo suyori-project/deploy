@@ -7,18 +7,24 @@ on:
 
 jobs:
   bom-matrix:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     permissions:
       contents: read
+      attestations: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 
-      - name: Install validation dependencies
-        run: python3 -m pip install --no-cache-dir pyyaml jsonschema referencing yamllint
+      - name: Install validation and provenance dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends skopeo
+          python3 -m pip install --no-cache-dir pyyaml jsonschema referencing yamllint
 
       - name: Lint deployment YAML
         run: yamllint .
@@ -26,7 +32,10 @@ jobs:
       - name: Validate deployment stacks and overlays
         run: python3 scripts/validate_deploy.py
 
-      - name: Verify BOM commits and container image alignment against GitHub
+      - name: Verify BOM commits, anonymous GHCR pulls, and SLSA attestations
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python3 scripts/verify_bom.py --check-remote
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 scripts/verify_bom.py --check-remote
+          python3 scripts/verify_images.py --bom bom/v1.0.0.yaml

@@ -114,29 +114,46 @@ def verify_remote_commit(name: str, commit: str, token: str | None) -> str | Non
     return None
 
 
-def verify_bom(check_remote: bool = False) -> list[str]:
+def verify_bom(check_remote: bool = False, bom_path: Path | None = None) -> list[str]:
     failures: list[str] = []
+    target_path = bom_path or BOM_PATH
 
-    if not BOM_PATH.is_file():
-        return [f"{BOM_PATH}: missing BOM manifest"]
+    if not target_path.is_file():
+        return [f"{target_path}: missing BOM manifest"]
 
-    doc: Any = yaml.safe_load(BOM_PATH.read_text(encoding="utf-8"))
+    for notice_file in ("LICENSE", "THIRD_PARTY_NOTICES.md"):
+        notice_path = ROOT / notice_file
+        if not notice_path.is_file() or not notice_path.read_text(encoding="utf-8").strip():
+            failures.append(f"{notice_path}: missing or empty license/notice file")
+
+    raw_text = target_path.read_text(encoding="utf-8")
+    doc: Any = yaml.safe_load(raw_text)
     if not isinstance(doc, dict):
-        return [f"{BOM_PATH}: BOM root must be a YAML mapping"]
+        return [f"{target_path}: BOM root must be a YAML mapping"]
 
     if doc.get("apiVersion") != "suyori.io/v1":
-        failures.append(f"{BOM_PATH}: apiVersion must be `suyori.io/v1`")
+        failures.append(f"{target_path}: apiVersion must be `suyori.io/v1`")
     if doc.get("kind") != "ReleaseBillOfMaterials":
-        failures.append(f"{BOM_PATH}: kind must be `ReleaseBillOfMaterials`")
+        failures.append(f"{target_path}: kind must be `ReleaseBillOfMaterials`")
     if doc.get("contract_version") != "v1":
-        failures.append(f"{BOM_PATH}: contract_version must be `v1`")
+        failures.append(f"{target_path}: contract_version must be `v1`")
     release_train = str(doc.get("release_train", ""))
     if not SEMVER_RE.match(release_train):
-        failures.append(f"{BOM_PATH}: invalid SemVer release_train `{release_train}`")
+        failures.append(f"{target_path}: invalid SemVer release_train `{release_train}`")
+    elif target_path.resolve() == (ROOT / "bom" / "v1.yaml").resolve():
+        versioned_path = ROOT / "bom" / f"v{release_train}.yaml"
+        if not versioned_path.is_file():
+            failures.append(
+                f"{versioned_path}: missing versioned release BOM matching release_train `{release_train}`"
+            )
+        elif versioned_path.read_text(encoding="utf-8") != raw_text:
+            failures.append(
+                f"{versioned_path}: versioned release BOM diverges from bom/v1.yaml"
+            )
 
     components = doc.get("components")
     if not isinstance(components, list):
-        failures.append(f"{BOM_PATH}: components must be a list")
+        failures.append(f"{target_path}: components must be a list")
         return failures
 
     seen_names: set[str] = set()
@@ -159,39 +176,39 @@ def verify_bom(check_remote: bool = False) -> list[str]:
         image = entry.get("image")
 
         if not name or name in seen_names:
-            failures.append(f"{BOM_PATH}: missing or duplicate component name `{name}`")
+            failures.append(f"{target_path}: missing or duplicate component name `{name}`")
             continue
         seen_names.add(name)
 
         if name not in EXPECTED_LICENSES:
-            failures.append(f"{BOM_PATH}: unrecognized component in public release matrix")
+            failures.append(f"{target_path}: unrecognized component in public release matrix")
             continue
 
         expected_repo = f"https://github.com/suyori-project/{name}"
         if repo != expected_repo or repo in seen_repos:
-            failures.append(f"{BOM_PATH}: component `{name}` repository must be `{expected_repo}` (got `{repo}`)")
+            failures.append(f"{target_path}: component `{name}` repository must be `{expected_repo}` (got `{repo}`)")
         seen_repos.add(repo)
 
         if not SEMVER_RE.match(version):
-            failures.append(f"{BOM_PATH}: component `{name}` has invalid SemVer version `{version}`")
+            failures.append(f"{target_path}: component `{name}` has invalid SemVer version `{version}`")
 
         if contract_ver != "v1":
-            failures.append(f"{BOM_PATH}: component `{name}` must target contract_version `v1`")
+            failures.append(f"{target_path}: component `{name}` must target contract_version `v1`")
 
         if category not in ALLOWED_CATEGORIES:
-            failures.append(f"{BOM_PATH}: component `{name}` has unsupported category `{category}`")
+            failures.append(f"{target_path}: component `{name}` has unsupported category `{category}`")
 
         if license_spdx == "UNLICENSED":
-            failures.append(f"{BOM_PATH}: component `{name}` must not carry UNLICENSED in public BOM")
+            failures.append(f"{target_path}: component `{name}` must not carry UNLICENSED in public BOM")
         expected_lic = EXPECTED_LICENSES[name]
         if license_spdx != expected_lic:
             failures.append(
-                f"{BOM_PATH}: component `{name}` license `{license_spdx}` violates policy (expected `{expected_lic}`)"
+                f"{target_path}: component `{name}` license `{license_spdx}` violates policy (expected `{expected_lic}`)"
             )
 
         if name != "deploy":
             if not isinstance(commit, str) or not COMMIT_RE.match(commit):
-                failures.append(f"{BOM_PATH}: component `{name}` must pin a 40-char lowercase hex commit SHA")
+                failures.append(f"{target_path}: component `{name}` must pin a 40-char lowercase hex commit SHA")
             elif check_remote:
                 err = verify_remote_commit(name, commit, token)
                 if err:
@@ -202,14 +219,14 @@ def verify_bom(check_remote: bool = False) -> list[str]:
 
     missing_required = sorted(set(EXPECTED_LICENSES) - seen_names)
     if missing_required:
-        failures.append(f"{BOM_PATH}: missing required public components: {', '.join(missing_required)}")
+        failures.append(f"{target_path}: missing required public components: {', '.join(missing_required)}")
 
     failures.extend(validate_images(ROOT, bom_images))
 
     if not failures:
         remote_note = " (with remote commit verification)" if check_remote else ""
         print(
-            f"[bom verified] {len(components)} public components, "
+            f"[bom verified] {target_path.name}: {len(components)} public components, "
             f"{len(bom_images)} container images aligned with manifests{remote_note}"
         )
 
@@ -219,13 +236,19 @@ def verify_bom(check_remote: bool = False) -> list[str]:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Verify Suyori release BOM v1 compatibility.")
     parser.add_argument(
+        "--bom",
+        type=Path,
+        default=None,
+        help="Path to a specific BOM YAML file (defaults to bom/v1.yaml).",
+    )
+    parser.add_argument(
         "--check-remote",
         action="store_true",
         help="Verify each pinned component commit SHA against the GitHub REST API.",
     )
     args = parser.parse_args()
 
-    failures = verify_bom(check_remote=args.check_remote)
+    failures = verify_bom(check_remote=args.check_remote, bom_path=args.bom)
     if failures:
         print("BOM VERIFICATION FAILED:", file=sys.stderr)
         for item in failures:

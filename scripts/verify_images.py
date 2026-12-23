@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Verify the release manifests and their public provenance against the BOM."""
+"""Verify anonymous GHCR manifest pulls and SLSA build provenance against the BOM."""
 
+import argparse
 import hashlib
 import json
 import subprocess
@@ -17,7 +18,7 @@ def verify_image(entry: dict[str, str], directory: Path) -> None:
     name, revision, image = entry["name"], entry["commit"], entry["image"]
     repo, expected = image.split("@")
     manifest = subprocess.check_output(
-        ["skopeo", "inspect", "--raw", f"docker://{image}"]
+        ["skopeo", "inspect", "--no-creds", "--raw", f"docker://{image}"]
     )
     if "sha256:" + hashlib.sha256(manifest).hexdigest() != expected:
         raise ValueError(f"{name} manifest digest mismatch")
@@ -57,12 +58,30 @@ def verify_image(entry: dict[str, str], directory: Path) -> None:
     print(f"[attested] {name} {revision[:12]} {expected}")
 
 
-if __name__ == "__main__":
-    errors = verify_bom()
+def main() -> int:
+    parser = argparse.ArgumentParser(
+        description="Verify anonymous GHCR manifest pulls and SLSA provenance for every BOM image."
+    )
+    parser.add_argument(
+        "--bom",
+        type=Path,
+        default=BOM_PATH,
+        help="Path to a release BOM YAML file (defaults to bom/v1.yaml).",
+    )
+    args = parser.parse_args()
+    errors = verify_bom(bom_path=args.bom)
     if errors:
         raise SystemExit("\n".join(errors))
-    entries = yaml.safe_load(BOM_PATH.read_text(encoding="utf-8"))["components"]
+    entries = yaml.safe_load(args.bom.read_text(encoding="utf-8"))["components"]
+    verified = 0
     with tempfile.TemporaryDirectory() as folder:
         for component in entries:
             if "image" in component:
                 verify_image(component, Path(folder))
+                verified += 1
+    print(f"[provenance ok] {args.bom.name}: {verified} OCI images verified anonymously with SLSA attestations")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
