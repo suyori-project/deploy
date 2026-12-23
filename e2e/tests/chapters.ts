@@ -1,14 +1,14 @@
-import { expect, type Page, type Locator } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
+import { revealHud } from "./ui";
 
 export async function chapters(page: Page, video: Locator) {
-  const menu = page.getByTestId("chapter-select");
+  await revealHud(page);
   const markers = page.getByTestId("chapter-marker");
-  await expect(menu).toBeVisible();
-  await expect(menu).toContainText("First light");
-  await expect(menu).toContainText("The journey");
   await expect(markers).toHaveCount(2);
+  await expect(markers.first()).toHaveAttribute("title", "First light");
+  await expect(markers.last()).toHaveAttribute("title", "The journey");
   const position = () => video.evaluate((v: HTMLVideoElement) => v.currentTime);
-  await menu.selectOption("7");
+  await markers.last().click();
   await expect.poll(position).toBeCloseTo(7, 1);
   await markers.first().click();
   await expect.poll(position).toBeCloseTo(0, 1);
@@ -17,6 +17,7 @@ export async function chapters(page: Page, video: Locator) {
 }
 
 export async function preview(page: Page) {
+  await revealHud(page);
   const timeline = page.getByTestId("player-timeline");
   const canvas = page.getByTestId("trickplay-preview");
   await timeline.scrollIntoViewIfNeeded();

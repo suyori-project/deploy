@@ -1,6 +1,12 @@
 import path from "node:path";
 import { expect, test } from "@playwright/test";
-import { frames, seek, waitForVideo, sessions } from "./playback";
+import { frames, seek, sessions, waitForVideo } from "./playback";
+import {
+  assertSignedIn,
+  exitPlayer,
+  openTitleDetails,
+  toggleStatsForNerds,
+} from "./ui";
 
 const origin = process.env.E2E_WEB_URL || "http://client-web:8080";
 const state = process.env.E2E_STATE_DIR || "/e2e-state";
@@ -16,6 +22,13 @@ test("failed client-side Matroska range reads recover with a real lossless remux
     expect(await sessions(request)).toBe(0);
     const page = await context.newPage();
     await page.goto(origin);
+    await assertSignedIn(page, "Alice Operator");
+    const card = page
+      .getByTestId("media-card")
+      .filter({ hasText: "Frieren: Beyond Journey's End" })
+      .first();
+    await openTitleDetails(page, card);
+
     const media = "**/plugins/storage_local/files/**";
     let interrupted = 0;
     await context.route(media, (route) => {
@@ -40,7 +53,7 @@ test("failed client-side Matroska range reads recover with a real lossless remux
     const released = page.waitForResponse((r) =>
       r.url().endsWith("/StopPlaybackSession"),
     );
-    await page.getByText("Frieren: Beyond Journey's End").first().click();
+    await page.getByTestId("detail-play-button").click();
     const original = await direct;
     expect(original.request().postDataJSON().client.directContainers).toContain(
       "mkv",
@@ -63,15 +76,13 @@ test("failed client-side Matroska range reads recover with a real lossless remux
     );
     expect(resolved.trace.transformWorkerPluginId).toBe("worker_ffmpeg");
     const video = await waitForVideo(page);
-    await expect(page.getByTestId("player-engine")).toContainText("HTML5");
+    await toggleStatsForNerds(page, true);
+    await expect(page.getByTestId("stats-renderer")).toContainText("HTML5");
+    await toggleStatsForNerds(page, false);
     expect(await sessions(request)).toBe(1);
     await seek(video, 8.5);
     await frames(video);
-    const close = page.waitForResponse((r) =>
-      r.url().endsWith("/StopPlaybackSession"),
-    );
-    await page.getByTestId("nav-browse").click();
-    expect((await (await close).json()).released).toBe(true);
+    await exitPlayer(page);
     await expect.poll(() => sessions(request)).toBe(0);
     expect(
       (await context.request.get(resolved.primaryStream.streamUrl)).status(),

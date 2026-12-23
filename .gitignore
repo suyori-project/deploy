@@ -1,6 +1,7 @@
 __pycache__/
 *.pyc
 e2e/.runtime*/
+e2e/visual-artifacts/
 e2e/secrets/
 e2e/tests/node_modules/
 e2e/tests/test-results/

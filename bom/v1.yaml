@@ -15,7 +15,7 @@ components:
 
   - name: docs
     repository: https://github.com/suyori-project/docs
-    commit: c96203c7895267dd2a00dd3e159cd79e53f82b2f
+    commit: b4e19897ec2dc2bbec1b19bc16b16c122f31e58d
     version: "0.1.0"
     contract_version: "v1"
     license_spdx: "MIT OR Apache-2.0"
@@ -73,8 +73,8 @@ components:
 
   - name: client-web
     repository: https://github.com/suyori-project/client-web
-    commit: 075a8bdc8e136fe250c4b475c2c6b47ed4fd11d3
-    image: ghcr.io/suyori-project/client-web@sha256:2d14c5e1c1b8bfd1ee21f12ebd67b919f52e44c55e0a625442f1ef269e588262
+    commit: 446eb44c52e9735227aa5f1c97dc28f8bfb447e4
+    image: ghcr.io/suyori-project/client-web@sha256:ab33a2f98cb9bf9afae697ecad059987bcdaf9f7820045ee3aaae2a73fe9d3df
     version: "0.1.0"
     contract_version: "v1"
     license_spdx: "AGPL-3.0-or-later"
@@ -82,7 +82,7 @@ components:
 
   - name: client-desktop
     repository: https://github.com/suyori-project/client-desktop
-    commit: dba4e6ae06c81fac21c7538f474391544bc5b4d2
+    commit: 5ac86fb59014b8b8114ca1e8dc18d5641c4f6666
     version: "0.1.0"
     contract_version: "v1"
     license_spdx: "GPL-3.0-or-later"
@@ -90,7 +90,7 @@ components:
 
   - name: client-android
     repository: https://github.com/suyori-project/client-android
-    commit: 3869365d76c10040b0a9abf8b33ec76dd0bda5fe
+    commit: 890d1e8a40d02eb4196cec2f412084da93d040d9
     version: "0.1.0"
     contract_version: "v1"
     license_spdx: "GPL-3.0-or-later"

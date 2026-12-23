@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { openUser, titles, rpc, details } from "./ecosystem";
+import { assertCleanSignIn, assertSignedIn } from "./ui";
 type Row = {
   optionId: string;
   mergedIndexerIds: string[];
@@ -34,11 +35,10 @@ test("Parallel duplicate discovery produces one check and no playback until sele
   try {
     const page = await peer.newPage();
     await page.goto("https://client-peer:8443");
+    await assertCleanSignIn(page);
     await page.getByTestId("login-oidc-button").click();
     await page.getByTestId("oidc-login-alice").click();
-    await expect(page.getByTestId("user-display-name")).toContainText(
-      "Alice Operator",
-    );
+    await assertSignedIn(page, "Alice Operator");
     const { movie, anime } = await titles(alice);
     const { request, profileId } = alice;
     const profiles = await rpc<{

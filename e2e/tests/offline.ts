@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 import { seek } from "./playback";
+import { assertSignedIn, exitPlayer } from "./ui";
 
 const fixtures = process.env.E2E_FIXTURES_URL || "http://e2e-fixtures:4000";
 
@@ -35,24 +36,21 @@ export async function replayProgress(
   await expect.poll(() => rejected.size).toBeGreaterThan(0);
   const first = [...rejected.values()][0];
   expect(first.idempotencyKey.length).toBeGreaterThan(0);
-  const indicator = page.getByTestId("pending-progress");
+  await exitPlayer(page);
+
+  const indicator = page.getByRole("button", {
+    name: /updates waiting to sync/i,
+  });
   await expect(indicator).toBeVisible();
   await context.setOffline(true);
   await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false);
   await context.setOffline(false);
-  const stop = page.waitForResponse((r) =>
-    r.url().endsWith("/StopPlaybackSession"),
-  );
-  await page.getByTestId("nav-browse").click();
-  expect((await (await stop).json()).released).toBe(true);
 
   // Keep the RPC unavailable through a reload. A reconnect must deliver the
   // original event with its original identity, even after the player closed.
   restoredKey = first.idempotencyKey;
   await page.reload();
-  await expect(page.getByTestId("user-display-name")).toContainText(
-    "Alice Operator",
-  );
+  await assertSignedIn(page, "Alice Operator");
   await expect(
     page.getByText("Frieren: Beyond Journey's End").first(),
   ).toBeVisible();

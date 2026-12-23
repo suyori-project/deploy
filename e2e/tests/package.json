@@ -12,6 +12,7 @@
     "test:discovery": "playwright test discovery.spec.ts",
     "test:unlink": "playwright test unlink.spec.ts",
     "test:interop": "playwright test interop.spec.ts",
+    "test:visual": "playwright test visual-gate.spec.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

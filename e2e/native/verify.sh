@@ -77,6 +77,23 @@ for attempt in {1..90}; do
 done
 "$gate" "$api" "$ca" "$issuer" "$desktop" "$android"
 
+if [[ "${E2E_ANDROID_LIVE_CORE:-0}" == "1" && -n "${E2E_ANDROID_DIR:-}" ]]; then
+  core_port="${api##*:}"
+  fixture_port="${issuer##*:}"
+  mkdir -p "$E2E_ANDROID_DIR/app/build/generated/live"
+  cp "$ca" "$E2E_ANDROID_DIR/app/build/generated/live/fixture-ca.crt"
+  adb reverse "tcp:$core_port" "tcp:$core_port"
+  adb reverse "tcp:$fixture_port" "tcp:$fixture_port"
+  (
+    cd "$E2E_ANDROID_DIR"
+    ./gradlew --no-daemon :app:connectedDebugAndroidTest \
+      -Psuyori.liveCore=true \
+      -Pandroid.testInstrumentationRunnerArguments.corePort="$core_port" \
+      -Pandroid.testInstrumentationRunnerArguments.fixturePort="$fixture_port" \
+      -Pandroid.testInstrumentationRunnerArguments.class=io.suyori.android.LiveCoreTest
+  )
+fi
+
 result=$(compose exec -T postgres psql -XAt -v ON_ERROR_STOP=1 -U suyori -d suyori < native/check.sql)
 [[ "${result//$'\r'/}" == t ]] || { echo "Native database invariants failed" >&2; exit 1; }
 compose exec -T e2e-fixtures node -e '

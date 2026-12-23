@@ -24,7 +24,7 @@ export const CATALOG = {
       large: "http://127.0.0.1:4000/metadata/art/anilist/154587-poster.svg",
       medium: "http://127.0.0.1:4000/metadata/art/anilist/154587-poster.svg",
     },
-    bannerImage: null,
+    bannerImage: "http://127.0.0.1:4000/metadata/art/anilist/154587-banner.svg",
     isAdult: false,
     relations: { edges: [] },
     airingSchedule: {
@@ -33,14 +33,26 @@ export const CATALOG = {
         { episode: 1, airingAt: 1695996000 },
         { episode: 2, airingAt: 1696600800 },
         { episode: 3, airingAt: 1697205600 },
-        { episode: 4, airingAt: 1697810400 },
+        { episode: 4, airingAt: Math.floor(Date.now() / 1000) + 3600 },
       ],
     },
     streamingEpisodes: [
-      { title: "Episode 1 - The Journey's End" },
-      { title: "Episode 2 - It Didn't Have to Be Magic" },
-      { title: "Episode 3 - Fixture Three" },
-      { title: "Episode 4 - Fixture Four" },
+      {
+        title: "Episode 1 - The Journey's End",
+        thumbnail: "http://127.0.0.1:4000/metadata/art/anilist/154587-episode-1.svg",
+      },
+      {
+        title: "Episode 2 - It Didn't Have to Be Magic",
+        thumbnail: "http://127.0.0.1:4000/metadata/art/anilist/154587-episode-2.svg",
+      },
+      {
+        title: "Episode 3 - Fixture Three",
+        thumbnail: "http://127.0.0.1:4000/metadata/art/anilist/154587-episode-3.svg",
+      },
+      {
+        title: "Episode 4 - Fixture Four",
+        thumbnail: "http://127.0.0.1:4000/metadata/art/anilist/154587-episode-4.svg",
+      },
     ],
   },
   166240: {
@@ -68,7 +80,7 @@ export const CATALOG = {
       large: "http://127.0.0.1:4000/metadata/art/anilist/166240-poster.svg",
       medium: "http://127.0.0.1:4000/metadata/art/anilist/166240-poster.svg",
     },
-    bannerImage: null,
+    bannerImage: "http://127.0.0.1:4000/metadata/art/anilist/166240-banner.svg",
     isAdult: false,
     relations: { edges: [] },
     airingSchedule: {
@@ -102,7 +114,7 @@ export const CATALOG = {
       large: "http://127.0.0.1:4000/metadata/art/anilist/113415-poster.svg",
       medium: "http://127.0.0.1:4000/metadata/art/anilist/113415-poster.svg",
     },
-    bannerImage: null,
+    bannerImage: "http://127.0.0.1:4000/metadata/art/anilist/113415-banner.svg",
     isAdult: false,
     relations: { edges: [] },
     airingSchedule: {

@@ -1,6 +1,12 @@
 import path from "node:path";
 import { expect, type BrowserContext, type Page, test } from "@playwright/test";
 import { watchErrors } from "./playback";
+import {
+  assertSignedIn,
+  closeSettings,
+  openSettings,
+  switchProfileViaMenu,
+} from "./ui";
 
 const origin = process.env.E2E_WEB_URL || "http://client-web:8080";
 const peer = process.env.E2E_PEER_URL || "http://client-peer:8080";
@@ -49,16 +55,11 @@ test("one owner manages profile defaults and another user cannot read, rename or
     const page = await alice.newPage();
     const errors = watchErrors(page);
     await page.goto(origin);
-    const selector = page.getByTestId("profile-selector");
-    const settings = page.getByTestId("nav-settings");
     const row = (name: string) =>
       page.getByTestId("profile-row").filter({ hasText: name });
-    await expect(page.getByTestId("user-display-name")).toContainText(
-      "Alice Operator",
-    );
-    await settings.click();
+    await assertSignedIn(page, "Alice Operator");
+    await openSettings(page, "Profiles");
     await expect(page.getByTestId("manage-profiles")).toBeVisible();
-    await expect(selector).toHaveCount(0);
     const [original] = await list(alice, origin);
     expect(original.isDefault).toBe(true);
     await page.getByTestId("profile-new-name").fill("Evening");
@@ -71,8 +72,6 @@ test("one owner manages profile defaults and another user cannot read, rename or
     const extra: Profile = (await response.json()).profile;
     expect(extra.name).toBe("Evening");
     expect(extra.profileId).not.toBe(original.profileId);
-    await expect(selector).toBeVisible();
-    await expect(selector.locator("option")).toHaveCount(2);
     await row("Evening").getByTestId("profile-edit").click();
     await page.getByTestId("profile-name").fill("Film nights");
     await page.getByTestId("profile-domain").selectOption("MEDIA_DOMAIN_MOVIE");
@@ -107,13 +106,26 @@ test("one owner manages profile defaults and another user cannot read, rename or
     expect(peers[0].profileId).not.toBe(extra.profileId);
     const profiles = await list(alice, origin);
     expect(profiles.filter((p) => p.isDefault)).toEqual([updated]);
-    await selector.selectOption(extra.profileId);
+
+    await switchProfileViaMenu(page, "Film nights");
+    await expect(page.getByTestId("rail-avatar")).toHaveAttribute(
+      "title",
+      "Film nights",
+    );
     await page.reload();
-    await expect(selector).toHaveValue(extra.profileId);
-    await settings.click();
+    await expect(page.getByTestId("rail-avatar")).toHaveAttribute(
+      "title",
+      "Film nights",
+    );
+    await openSettings(page, "Profiles");
     await expect(row("Film nights")).toBeVisible();
-    await selector.selectOption(original.profileId);
-    await settings.click();
+
+    await switchProfileViaMenu(page, original.name);
+    await expect(page.getByTestId("rail-avatar")).toHaveAttribute(
+      "title",
+      original.name,
+    );
+    await openSettings(page, "Profiles");
     await row(original.name).getByTestId("profile-edit").click();
     await page.getByTestId("profile-default").check();
     expect((await save(page)).isDefault).toBe(true);
@@ -125,11 +137,11 @@ test("one owner manages profile defaults and another user cannot read, rename or
     const deletion = await deleting;
     expect(deletion.status()).toBe(200);
     expect(deletion.request().postDataJSON().profileId).toBe(extra.profileId);
-    await expect(selector).toHaveCount(0);
     await expect(row("Film nights")).toHaveCount(0);
     expect((await list(alice, origin)).map((p) => p.profileId)).toEqual([
       original.profileId,
     ]);
+    await closeSettings(page);
     await page.getByTestId("nav-browse").click();
     await expect(
       page.getByText("Frieren: Beyond Journey's End").first(),

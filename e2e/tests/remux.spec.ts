@@ -6,12 +6,13 @@ import path from "node:path";
 import { expect, firefox, test } from "@playwright/test";
 import {
   frames,
-  sessions,
   seek,
+  sessions,
   styledSubtitles,
   waitForVideo,
   watchErrors,
 } from "./playback";
+import { assertSignedIn, exitPlayer, openTitleDetails } from "./ui";
 
 const origin = process.env.E2E_WEB_URL || "http://client-web:8080";
 const state = process.env.E2E_STATE_DIR || "/e2e-state";
@@ -38,13 +39,17 @@ test("Firefox decodes and seeks an indexed MP4 remux and releases the worker", a
     const page = await ctx.newPage();
     const errors = watchErrors(page);
     await page.goto(origin);
-    await expect(page.getByTestId("user-display-name")).toContainText(
-      "Alice Operator",
-    );
+    await assertSignedIn(page, "Alice Operator");
+    const card = page
+      .getByTestId("media-card")
+      .filter({ hasText: "Frieren: Beyond Journey's End" })
+      .first();
+    await openTitleDetails(page, card);
+
     const opening = page.waitForResponse((res) =>
       res.url().endsWith("/ResolvePlayback"),
     );
-    await page.getByText("Frieren: Beyond Journey's End").first().click();
+    await page.getByTestId("detail-play-button").click();
     const response = await opening;
     const { directContainers } = response.request().postDataJSON().client;
     expect(directContainers).toContain("mp4");
@@ -133,13 +138,7 @@ test("Firefox decodes and seeks an indexed MP4 remux and releases the worker", a
     await previewTimeline(page);
     await seek(player, 9);
     await frames(player);
-    const close = page.waitForResponse((res) =>
-      res.url().endsWith("/StopPlaybackSession"),
-    );
-    await page.getByTestId("nav-browse").click();
-    const stopped = await close;
-    expect(stopped.status()).toBe(200);
-    expect((await stopped.json()).released).toBe(true);
+    await exitPlayer(page);
     await expect.poll(() => sessions(request)).toBe(0);
     for (const target of [url.href, ...assets]) {
       expect((await ctx.request.get(target)).status()).toBe(404);

@@ -2,6 +2,7 @@ import fs from "node:fs";
 import { request } from "node:https";
 import path from "node:path";
 import { expect, type Browser, type BrowserContext } from "@playwright/test";
+import { assertCleanSignIn, assertSignedIn } from "./ui";
 
 export const primary = "client-web";
 export const peer = "client-peer";
@@ -90,11 +91,10 @@ export async function session(
     if (!saved) {
       const page = await ctx.newPage();
       await page.goto(url);
+      await assertCleanSignIn(page);
       await page.getByTestId("login-oidc-button").click();
       await page.getByTestId("oidc-login-" + name).click();
-      await expect(page.getByTestId("user-display-name")).toContainText(
-        name === "alice" ? "Alice" : "Bob",
-      );
+      await assertSignedIn(page, name === "alice" ? "Alice" : "Bob");
       await page.close();
     }
     const cookie = (await ctx.cookies(url)).find(

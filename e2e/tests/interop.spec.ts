@@ -1,5 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
-import { openUser, rpc } from "./ecosystem";
+import { openUser, profile, rpc } from "./ecosystem";
+import { openSettings, switchProfileViaMenu } from "./ui";
 
 const plugin = "presence_discord";
 const service = "/suyori.api.v1.ProfileService/";
@@ -7,6 +8,7 @@ const preferences = service + "UpdatePlaybackPreferences";
 const origin = "https://client-web:8443";
 type Profile = {
   profileId: string;
+  name?: string;
   playbackPreferences?: {
     presencePluginId?: string;
     preferredAudioLanguages?: string[];
@@ -28,7 +30,9 @@ test("Owners opt in separately and cannot bind someone else's destination", asyn
   const alice = await openUser(browser, "alice", true);
   const bob = await openUser(browser, "bob", true);
   try {
-    await bob.page.getByTestId("nav-settings").click();
+    const originalProfile = await profile(alice.request);
+    const originalName = originalProfile.name || "Default";
+    await openSettings(bob.page, "Playback");
     await expect(bob.page.getByTestId("profile-save")).toBeVisible();
     await expect(bob.page.getByTestId("profile-presence")).toHaveCount(0);
     const denied = await bob.request.post(origin + preferences, {
@@ -47,11 +51,9 @@ test("Owners opt in separately and cannot bind someone else's destination", asyn
     expect(own.status()).toBe(400);
     expect((await own.json()).code).toBe("invalid_argument");
     const { page } = alice;
-    const settings = page.getByTestId("nav-settings");
     const choice = page.getByTestId("profile-presence");
     const status = page.getByTestId("profile-presence-status");
-    const selector = page.getByTestId("profile-selector");
-    await settings.click();
+    await openSettings(page, "Playback");
     await expect(status).toHaveText("Off");
     await expect(choice).toHaveValue("");
     await choice.selectOption(plugin);
@@ -69,6 +71,7 @@ test("Owners opt in separately and cannot bind someone else's destination", asyn
       "ja",
       "en",
     ]);
+    await openSettings(page, "Profiles");
     await page.getByTestId("profile-new-name").fill("Evening");
     const creating = page.waitForResponse((r) =>
       r.url().endsWith(service + "CreateProfile"),
@@ -78,20 +81,30 @@ test("Owners opt in separately and cannot bind someone else's destination", asyn
     expect(added.profileId).not.toBe(alice.profileId);
     expect(added.playbackPreferences?.presencePluginId).toBeFalsy();
     expect(added.availablePresencePluginIds ?? []).toEqual([]);
-    await selector.selectOption(added.profileId);
-    await settings.click();
-    await expect(selector).toHaveValue(added.profileId);
+
+    await switchProfileViaMenu(page, "Evening");
+    await expect(page.getByTestId("rail-avatar")).toHaveAttribute(
+      "title",
+      "Evening",
+    );
+    await openSettings(page, "Playback");
     await expect(page.getByTestId("profile-save")).toBeVisible();
     await expect(choice).toHaveCount(0);
-    await selector.selectOption(alice.profileId);
-    await settings.click();
+
+    await switchProfileViaMenu(page, originalName);
+    await expect(page.getByTestId("rail-avatar")).toHaveAttribute(
+      "title",
+      originalName,
+    );
+    await openSettings(page, "Playback");
     await expect(status).toHaveText("On");
+    await openSettings(page, "Profiles");
     const row = page.getByTestId("profile-row").filter({ hasText: "Evening" });
     await row.getByTestId("profile-delete").click();
     await row.getByTestId("profile-delete-confirm").click();
-    await expect(selector).toHaveCount(0);
+    await expect(row).toHaveCount(0);
     await page.reload();
-    await settings.click();
+    await openSettings(page, "Playback");
     await expect(choice).toHaveValue(plugin);
   } finally {
     await alice.context.close();
@@ -109,7 +122,7 @@ test("Revocation while Discord is offline preserves playback preferences", async
     expect((await request.post(endpoint + "offline")).ok()).toBe(true);
     const { page } = alice;
     await page.reload();
-    await page.getByTestId("nav-settings").click();
+    await openSettings(page, "Playback");
     const status = page.getByTestId("profile-presence-status");
     await expect(status).toHaveText("Unavailable");
     await expect(page.getByTestId("profile-presence")).toHaveValue(plugin);
@@ -148,7 +161,7 @@ test("Revocation while Discord is offline preserves playback preferences", async
       )
       .toEqual([plugin]);
     await fresh.page.reload();
-    await fresh.page.getByTestId("nav-settings").click();
+    await openSettings(fresh.page, "Playback");
     await expect(fresh.page.getByTestId("profile-presence-status")).toHaveText(
       "Off",
     );

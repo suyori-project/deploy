@@ -8,6 +8,7 @@ import {
   type Browser,
   type Page,
 } from "@playwright/test";
+import { assertCleanSignIn, assertSignedIn, openSettings } from "./ui";
 
 const origin = "https://client-web:8443";
 const upstream = "http://e2e-fixtures:4000/admin/";
@@ -26,6 +27,7 @@ export type Entry = {
 };
 type Profile = {
   profileId: string;
+  name?: string;
   trackerLinks?: { pluginId: string; lastSyncedAt?: string }[];
 };
 type Row = {
@@ -82,6 +84,7 @@ export async function openUser(
   const page = await context.newPage();
   await page.goto(origin);
   if (!restore) {
+    await assertCleanSignIn(page);
     await page.getByTestId("login-oidc-button").click();
     const grants = process.env.E2E_BRIDGE_DIR;
     const login = grants
@@ -100,9 +103,7 @@ export async function openUser(
       await chown(file, 65532, 65532);
     }
   }
-  await expect(page.getByTestId("user-display-name")).toContainText(
-    who === "alice" ? "Alice Operator" : "Bob Member",
-  );
+  await assertSignedIn(page, who === "alice" ? "Alice Operator" : "Bob Member");
   const request = context.request;
   const { profileId } = await profile(request);
   return {
@@ -116,11 +117,13 @@ export async function openUser(
 
 export async function link(page: Page, key: string) {
   const pluginId = "library_" + key;
-  await page.getByTestId("nav-settings").click();
+  await openSettings(page, "Trackers & Sync");
   await page.getByTestId("tracker-plugin-input").selectOption(pluginId);
   await page.getByTestId("link-tracker-button").click();
   await page.getByTestId(key + "-auth-alice").click();
   await expect(page.getByTestId("tracker-oauth-status")).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible();
+  await openSettings(page, "Trackers & Sync");
   await expect(
     page.locator(`[data-testid=tracker-link][data-plugin-id="${pluginId}"]`),
   ).toBeVisible();
@@ -139,6 +142,7 @@ export async function link(page: Page, key: string) {
 }
 
 export async function sync(page: Page) {
+  await openSettings(page, "Trackers & Sync");
   // SIGKILL can leave a 30-second lease on an in-flight tracker write.
   // Retry through the UI only on the explicit lease contention response.
   const deadline = Date.now() + 40_000;
