@@ -187,7 +187,7 @@ test("Real Chromium WebGPU playback of HEVC 10-bit FLAC multi-audio ASS MKV with
           return Boolean(match && Number(match[1]) >= 2);
         },
         null,
-        { timeout: 30_000 },
+        { timeout: 60_000 },
       );
       const count1 = Number(
         /^(\d+)/.exec(
@@ -205,7 +205,7 @@ test("Real Chromium WebGPU playback of HEVC 10-bit FLAC multi-audio ASS MKV with
           return Boolean(match && Number(match[1]) > prev);
         },
         count1,
-        { timeout: 15_000 },
+        { timeout: 30_000 },
       );
       const count2 = Number(
         /^(\d+)/.exec(

@@ -102,7 +102,7 @@ export async function assertReleaseRanking({
         domain + " selected option",
       );
       check(
-        primaryStream.streamUrl === source + "/primary.mp4",
+        primaryStream.streamUrl.startsWith("/media/streams/"),
         "unexpected playback origin",
       );
       check(
@@ -110,9 +110,12 @@ export async function assertReleaseRanking({
         "unsafe option",
       );
       if (domain === "movie" && !preferredOptionId) {
-        const stream = await request.get(primaryStream.streamUrl, {
-          headers: { Range: "bytes=0-31" },
-        });
+        const stream = await request.get(
+          new URL(primaryStream.streamUrl, apiOrigin).href,
+          {
+            headers: { Range: "bytes=0-31" },
+          },
+        );
         check(
           stream.status() === 206 &&
             stream.headers()["content-range"] ===

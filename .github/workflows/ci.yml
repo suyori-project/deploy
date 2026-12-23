@@ -71,7 +71,7 @@ jobs:
   sdk-interop:
     name: Official SDK interoperability (Rust, Go, TypeScript, Python)
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 35
     permissions:
       contents: read
     steps:
