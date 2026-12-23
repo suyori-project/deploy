@@ -115,7 +115,7 @@ services:
     <<: *media-relay-common
 
   client-web:
-    image: ghcr.io/suyori-project/client-web@sha256:d7e0cf02da120a20d53850afbc82462c293297101b5dc09b08714a8a62e4b170
+    image: ghcr.io/suyori-project/client-web@sha256:9caeb5107fb588b877c8b7da314f3e9cbbb2c2be2a341e83ee46001ee562accb
     restart: unless-stopped
     depends_on:
       - core-1

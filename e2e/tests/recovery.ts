@@ -181,7 +181,7 @@ export async function decode(context: BrowserContext, selection: Selection) {
     throw Error(`unexpected replacement URL: ${url}`);
   const page = await context.newPage();
   try {
-    await page.goto("https://client-web:8443/healthz");
+    await page.goto("https://client-web:8443/");
     await page.setContent("<video muted autoplay></video>");
     const video = page.locator("video");
     await video.evaluate((v: HTMLVideoElement, src) => {
