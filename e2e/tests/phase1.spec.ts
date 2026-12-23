@@ -89,6 +89,9 @@ test.describe("Phase 1: Multi-user OIDC isolation & AniList sync", () => {
     await alicePage.getByTestId("anilist-auth-alice").click();
 
     await expect(alicePage.getByTestId("tracker-oauth-status")).toBeVisible();
+    await expect(
+      alicePage.getByRole("dialog", { name: "Settings" }),
+    ).toBeVisible();
     await pullFromTracker(alicePage);
 
     await closeSettings(alicePage);
@@ -205,6 +208,9 @@ test.describe("Phase 1: Multi-user OIDC isolation & AniList sync", () => {
     await bobPage.getByTestId("anilist-auth-bob").click();
 
     await expect(bobPage.getByTestId("tracker-oauth-status")).toBeVisible();
+    await expect(
+      bobPage.getByRole("dialog", { name: "Settings" }),
+    ).toBeVisible();
     await pullFromTracker(bobPage);
 
     await closeSettings(bobPage);

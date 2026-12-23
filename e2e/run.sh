@@ -44,7 +44,7 @@ else
   RUNTIME_DIR="$(mktemp -d "$SCRIPT_DIR/.runtime.XXXXXXXX")"
 fi
 export E2E_RUNTIME_DIR="$RUNTIME_DIR"
-export E2E_VISUAL_HOST_DIR="${E2E_VISUAL_HOST_DIR:-$SCRIPT_DIR/.visual-artifacts}"
+export E2E_VISUAL_HOST_DIR="${E2E_VISUAL_HOST_DIR:-$SCRIPT_DIR/visual-artifacts}"
 mkdir -p "$E2E_VISUAL_HOST_DIR"
 chmod 0777 "$E2E_VISUAL_HOST_DIR" || true
 

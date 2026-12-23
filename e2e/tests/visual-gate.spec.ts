@@ -119,8 +119,12 @@ test.describe("Multi-viewport visual verification gate", () => {
         await dialog.getByRole("button", { name: "Close", exact: true }).click();
         await expect(dialog).toBeHidden();
 
-        // Cinema Player — HUD visible
-        await page.getByTestId("detail-play-button").click();
+        // Cinema Player — HUD visible (explicitly launch Episode 1 so prior progress doesn't jump to an unmapped episode)
+        await page
+          .locator(
+            '[data-testid="episode-button"][data-episode-number="1"] button.episode-main-btn',
+          )
+          .click();
         const video = await waitForVideo(page);
         await seek(video, 2);
         await revealHud(page);

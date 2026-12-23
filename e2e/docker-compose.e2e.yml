@@ -156,7 +156,7 @@ services:
       E2E_VISUAL_DIR: "/e2e-artifacts"
     volumes:
       - ${E2E_RUNTIME_DIR:?}/state:/e2e-state
-      - ${E2E_VISUAL_HOST_DIR:-./.visual-artifacts}:/e2e-artifacts
+      - ${E2E_VISUAL_HOST_DIR:-./visual-artifacts}:/e2e-artifacts
     network_mode: service:e2e-fixtures
 
 networks:

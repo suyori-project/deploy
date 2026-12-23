@@ -122,6 +122,7 @@ export async function link(page: Page, key: string) {
   await page.getByTestId("link-tracker-button").click();
   await page.getByTestId(key + "-auth-alice").click();
   await expect(page.getByTestId("tracker-oauth-status")).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Settings" })).toBeVisible();
   await openSettings(page, "Trackers & Sync");
   await expect(
     page.locator(`[data-testid=tracker-link][data-plugin-id="${pluginId}"]`),
