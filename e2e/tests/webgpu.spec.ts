@@ -253,7 +253,7 @@ test("Real Chromium WebGPU playback of HEVC 10-bit FLAC multi-audio ASS MKV with
       await page.waitForTimeout(1200);
       delayMs = 0;
       const timeReadout = await page.getByTestId("player-time").textContent();
-      expect(timeReadout ?? "").toMatch(/00:0[3-9]/);
+      expect(timeReadout ?? "").toMatch(/00:(0[5-9]|1[0-9]|2[0-5])/);
 
       // Zero FFmpeg worker transforms triggered when WebGPU playback succeeds!
       const afterWebGpuCounts = await workerCounts(request);

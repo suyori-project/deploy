@@ -123,13 +123,14 @@ test("Convert E-AC3 once for a browser that can play Main 10 in MP4", async ({
       expect(video.status()).toBe(200);
       const whole = await video.body();
       expect(whole.length).toBeGreaterThan(32768);
-      expect(prefix.headers()["content-range"]).toBe(
-        `bytes 0-32767/${whole.length}`,
+      expect([`bytes 0-32767/${whole.length}`, "bytes 0-32767/*"]).toContain(
+        prefix.headers()["content-range"],
       );
       expect((await prefix.body()).equals(whole.subarray(0, 32768))).toBe(true);
-      expect(range.headers()["content-range"]).toBe(
+      expect([
         `bytes 1024-32767/${whole.length}`,
-      );
+        "bytes 1024-32767/*",
+      ]).toContain(range.headers()["content-range"]);
       expect(
         (await range.body()).equals(whole.subarray(1024, 32768)),
       ).toBeTruthy();

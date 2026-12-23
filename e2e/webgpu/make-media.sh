@@ -20,8 +20,8 @@ Style: Default,DejaVu Sans,22,&H0000FFFF,&H000000FF,&H00000000,&H80000000,-1,0,0
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
-Dialogue: 0,0:00:00.00,0:00:05.00,Default,,0,0,0,,{\an8\c&HFF00FF&}Suyori WebGPU ASS Line 1
-Dialogue: 0,0:00:05.00,0:00:10.00,Default,,0,0,0,,{\i1}Suyori WebGPU ASS Line 2
+Dialogue: 0,0:00:00.00,0:00:15.00,Default,,0,0,0,,{\an8\c&HFF00FF&}Suyori WebGPU ASS Line 1
+Dialogue: 0,0:00:15.00,0:00:30.00,Default,,0,0,0,,{\i1}Suyori WebGPU ASS Line 2
 ASS
 
 cat > "$out/../chapters.ffmeta" <<'META'
@@ -29,19 +29,19 @@ cat > "$out/../chapters.ffmeta" <<'META'
 [CHAPTER]
 TIMEBASE=1/1000
 START=0
-END=4000
+END=12000
 title=Opening
 [CHAPTER]
 TIMEBASE=1/1000
-START=4000
-END=10000
+START=12000
+END=30000
 title=Main Part
 META
 
 ffmpeg -nostdin -loglevel error -y \
-  -f lavfi -i 'testsrc2=size=320x180:rate=15:duration=10' \
-  -f lavfi -i 'sine=frequency=440:sample_rate=48000:duration=10' \
-  -f lavfi -i 'sine=frequency=660:sample_rate=48000:duration=10' \
+  -f lavfi -i 'testsrc2=size=320x180:rate=15:duration=30' \
+  -f lavfi -i 'sine=frequency=440:sample_rate=48000:duration=30' \
+  -f lavfi -i 'sine=frequency=660:sample_rate=48000:duration=30' \
   -i "$out/../styled.ass" \
   -i "$out/../chapters.ffmeta" \
   -map 0:v:0 -map 1:a:0 -map 2:a:0 -map 3:s:0 -map_metadata 4 \
