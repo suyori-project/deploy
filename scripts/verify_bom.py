@@ -13,6 +13,8 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from bom_fetch import make_github_fetcher, make_github_lister, make_workspace_fetcher
+from bom_pins import verify_bom_pins
 from images import validate_images
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -20,6 +22,12 @@ BOM_PATH = ROOT / "bom" / "v1.yaml"
 
 COMMIT_RE = re.compile(r"^[0-9a-f]{40}$")
 SEMVER_RE = re.compile(r"^[0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$")
+
+# Narrow exemption solely for the immutable historical v1.0.0 release BOM, which
+# shipped before media-relay existed and before transitive pin checks were enforced.
+# Never extend this exemption to v1.0.1, v1.1.0, or any newer release train.
+HISTORICAL_V1_0_0_RELEASE = "1.0.0"
+HISTORICAL_V1_0_0_OPTIONAL_COMPONENTS = frozenset({"media-relay"})
 
 EXPECTED_LICENSES: dict[str, str] = {
     "contracts": "MIT OR Apache-2.0",
@@ -30,6 +38,7 @@ EXPECTED_LICENSES: dict[str, str] = {
     "sdk-python": "MIT OR Apache-2.0",
     "client-core": "MIT OR Apache-2.0",
     "core": "AGPL-3.0-or-later",
+    "media-relay": "AGPL-3.0-or-later",
     "client-web": "AGPL-3.0-or-later",
     "ops-ui": "AGPL-3.0-or-later",
     "plugin-runner": "AGPL-3.0-or-later",
@@ -41,6 +50,10 @@ EXPECTED_LICENSES: dict[str, str] = {
     "cli": "Apache-2.0",
     "deploy": "Apache-2.0",
     "operator": "Apache-2.0",
+}
+
+COMPONENT_REQUIRED_CATEGORIES: dict[str, str] = {
+    "media-relay": "server",
 }
 
 PUBLIC_PLUGINS = (
@@ -114,7 +127,12 @@ def verify_remote_commit(name: str, commit: str, token: str | None) -> str | Non
     return None
 
 
-def verify_bom(check_remote: bool = False, bom_path: Path | None = None) -> list[str]:
+def verify_bom(
+    check_remote: bool = False,
+    bom_path: Path | None = None,
+    check_pins: bool = False,
+    workspace: Path | None = None,
+) -> list[str]:
     failures: list[str] = []
     target_path = bom_path or BOM_PATH
 
@@ -138,6 +156,7 @@ def verify_bom(check_remote: bool = False, bom_path: Path | None = None) -> list
     if doc.get("contract_version") != "v1":
         failures.append(f"{target_path}: contract_version must be `v1`")
     release_train = str(doc.get("release_train", ""))
+    is_historical_v1_0_0 = release_train == HISTORICAL_V1_0_0_RELEASE
     if not SEMVER_RE.match(release_train):
         failures.append(f"{target_path}: invalid SemVer release_train `{release_train}`")
     elif target_path.resolve() == (ROOT / "bom" / "v1.yaml").resolve():
@@ -159,11 +178,12 @@ def verify_bom(check_remote: bool = False, bom_path: Path | None = None) -> list
     seen_names: set[str] = set()
     seen_repos: set[str] = set()
     bom_images: dict[str, str] = {}
+    bom_commits: dict[str, str] = {}
     token = os.environ.get("GITHUB_TOKEN") or os.environ.get("GH_TOKEN")
 
     for entry in components:
         if not isinstance(entry, dict):
-            failures.append(f"{BOM_PATH}: component entry must be a mapping")
+            failures.append(f"{target_path}: component entry must be a mapping")
             continue
 
         name = str(entry.get("name", "")).strip()
@@ -197,6 +217,11 @@ def verify_bom(check_remote: bool = False, bom_path: Path | None = None) -> list
 
         if category not in ALLOWED_CATEGORIES:
             failures.append(f"{target_path}: component `{name}` has unsupported category `{category}`")
+        required_category = COMPONENT_REQUIRED_CATEGORIES.get(name)
+        if required_category is not None and category != required_category:
+            failures.append(
+                f"{target_path}: component `{name}` category `{category}` must be `{required_category}`"
+            )
 
         if license_spdx == "UNLICENSED":
             failures.append(f"{target_path}: component `{name}` must not carry UNLICENSED in public BOM")
@@ -209,17 +234,46 @@ def verify_bom(check_remote: bool = False, bom_path: Path | None = None) -> list
         if name != "deploy":
             if not isinstance(commit, str) or not COMMIT_RE.match(commit):
                 failures.append(f"{target_path}: component `{name}` must pin a 40-char lowercase hex commit SHA")
-            elif check_remote:
-                err = verify_remote_commit(name, commit, token)
-                if err:
-                    failures.append(err)
+            else:
+                bom_commits[name] = commit
+                if check_remote:
+                    err = verify_remote_commit(name, commit, token)
+                    if err:
+                        failures.append(err)
 
         if image is not None:
             bom_images[name] = str(image)
 
-    missing_required = sorted(set(EXPECTED_LICENSES) - seen_names)
+    required_components = set(EXPECTED_LICENSES)
+    if is_historical_v1_0_0:
+        required_components -= HISTORICAL_V1_0_0_OPTIONAL_COMPONENTS
+    missing_required = sorted(required_components - seen_names)
     if missing_required:
         failures.append(f"{target_path}: missing required public components: {', '.join(missing_required)}")
+
+    should_check_pins = check_pins or workspace is not None or (check_remote and not is_historical_v1_0_0)
+    pins_note = ""
+    if check_pins and workspace is None and not check_remote:
+        failures.append(f"{target_path}: --check-pins requires --check-remote or --workspace")
+    elif should_check_pins:
+        if workspace is not None:
+            lister, fetcher = make_workspace_fetcher(workspace)
+            pins_note = f", transitive pins checked against {workspace}"
+        else:
+            lister = make_github_lister(token)
+            fetcher = make_github_fetcher(token)
+            pins_note = ", transitive pins checked remotely"
+        failures.extend(
+            verify_bom_pins(
+                bom_commits=bom_commits,
+                public_plugins=PUBLIC_PLUGINS,
+                contract_version=str(doc.get("contract_version", "v1")),
+                fetch_file=fetcher,
+                list_root=lister,
+            )
+        )
+    elif check_remote and is_historical_v1_0_0:
+        pins_note = " (historical v1.0.0: transitive pin checks skipped; pass --check-pins to enforce)"
 
     failures.extend(validate_images(ROOT, bom_images))
 
@@ -227,7 +281,7 @@ def verify_bom(check_remote: bool = False, bom_path: Path | None = None) -> list
         remote_note = " (with remote commit verification)" if check_remote else ""
         print(
             f"[bom verified] {target_path.name}: {len(components)} public components, "
-            f"{len(bom_images)} container images aligned with manifests{remote_note}"
+            f"{len(bom_images)} container images aligned with manifests{remote_note}{pins_note}"
         )
 
     return failures
@@ -244,11 +298,27 @@ def main() -> int:
     parser.add_argument(
         "--check-remote",
         action="store_true",
-        help="Verify each pinned component commit SHA against the GitHub REST API.",
+        help="Verify each pinned component commit SHA (and transitive pins for v1.1.0+) against GitHub.",
+    )
+    parser.add_argument(
+        "--check-pins",
+        action="store_true",
+        help="Enforce transitive dependency pin checks even on historical v1.0.0 BOMs.",
+    )
+    parser.add_argument(
+        "--workspace",
+        type=Path,
+        default=None,
+        help="Path to a directory containing local component checkouts for transitive pin checks.",
     )
     args = parser.parse_args()
 
-    failures = verify_bom(check_remote=args.check_remote, bom_path=args.bom)
+    failures = verify_bom(
+        check_remote=args.check_remote,
+        bom_path=args.bom,
+        check_pins=args.check_pins,
+        workspace=args.workspace,
+    )
     if failures:
         print("BOM VERIFICATION FAILED:", file=sys.stderr)
         for item in failures:
