@@ -22,6 +22,15 @@ from topology import (
 ROOT = Path(__file__).resolve().parent.parent
 SCHEMAS_DIR = ROOT / "schemas" / "v1"
 
+REQUIRED_SCHEMAS = (
+    "catalog-bundle.schema.json",
+    "config.schema.json",
+    "export-manifest.schema.json",
+    "export-record.schema.json",
+    "shelf-bundle.schema.json",
+    "smart-view-bundle.schema.json",
+)
+
 CONFIG_SCHEMA_MAP = {
     "server.yaml": "config.schema.json",
     "catalogs.yaml": "catalog-bundle.schema.json",
@@ -45,6 +54,10 @@ def load_schemas() -> tuple[dict[str, dict[str, Any]], Registry]:
             resources.append((schema["$id"], Resource.from_contents(schema)))
         resources.append((schema_path.name, Resource.from_contents(schema)))
         print(f"[schema ok] {schema_path.name}")
+
+    missing_schemas = sorted(set(REQUIRED_SCHEMAS) - set(loaded))
+    if missing_schemas:
+        raise SystemExit(f"Missing required v1 JSON schemas in {SCHEMAS_DIR}: {', '.join(missing_schemas)}")
 
     return loaded, Registry().with_resources(resources)
 
@@ -230,6 +243,22 @@ def validate_kubernetes_manifests(
             elif api_version == "suyori.io/v1alpha1" and kind == "SuyoriPlugin":
                 spec = doc.get("spec", {})
                 operator_plugins.append({"id": spec.get("plugin_id"), "endpoint": spec.get("endpoint")})
+            elif api_version == "suyori.io/v1alpha1" and kind == "SuyoriCatalog":
+                spec = doc.get("spec", {})
+                catalog_bundle = {
+                    "apiVersion": "suyori.io/v1",
+                    "kind": "CatalogBundle",
+                    "catalogs": spec.get("catalogs", []),
+                }
+                failures.extend(
+                    validate_doc_against_schema(
+                        f"kubernetes/overlays/ha-full/{path.name}::SuyoriCatalog",
+                        catalog_bundle,
+                        "catalog-bundle.schema.json",
+                        schemas,
+                        registry,
+                    )
+                )
             elif api_version == "suyori.io/v1alpha1" and kind == "SuyoriInstance":
                 found_operator_instance = True
                 spec = doc.get("spec", {})

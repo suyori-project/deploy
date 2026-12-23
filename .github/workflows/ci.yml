@@ -3,6 +3,7 @@ name: Deploy Validation CI
 on:
   push:
     branches: [main]
+    tags: ["v*"]
   pull_request:
   workflow_dispatch:
 
@@ -38,7 +39,62 @@ jobs:
       - name: Verify release BOM compatibility and image alignment
         run: |
           python3 scripts/verify_bom.py
+          python3 scripts/verify_bom.py --bom bom/v1.0.0.yaml
           python3 -m unittest discover -s scripts/tests -v
+
+  provenance:
+    name: BOM SLSA provenance and anonymous GHCR pulls
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      attestations: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install Skopeo and BOM reader
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends skopeo
+          python3 -m pip install --no-cache-dir pyyaml
+      - name: Verify anonymous GHCR pulls and SLSA attestations for bom/v1.0.0.yaml
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          python3 scripts/verify_bom.py --bom bom/v1.0.0.yaml --check-remote
+          python3 scripts/verify_images.py --bom bom/v1.0.0.yaml
+
+  sdk-interop:
+    name: Official SDK interoperability (Rust, Go, TypeScript, Python)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.26.0"
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install fixture and schema dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg openssl
+          python3 -m pip install --no-cache-dir pyyaml jsonschema referencing
+      - name: Run Rust, Go, TypeScript, and Python SDK interop against pinned Core
+        run: ./e2e/sdk-interop/run.sh
 
   kubernetes:
     name: Kubernetes deployment and recovery

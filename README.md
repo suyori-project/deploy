@@ -1,8 +1,7 @@
 # Suyori deployments
 
-Choose a [Compose stack](#compose), a [Kustomize base or Helm chart](#kubernetes), or the [isolated browser and native tests](#verification).
-The [bill of materials](./bom/v1.yaml) records the source revisions, licenses and published image digests used by these examples.
-These are development snapshots. See the [integration checks](https://github.com/suyori-project/deploy/issues/4) and [operator documentation](https://github.com/suyori-project/docs) for coverage and configuration.
+Choose a [Compose stack](#compose), a [Kustomize base or Helm chart](#kubernetes), or the [isolated browser, SDK, and native tests](#verification).
+The [v1.0.0 release bill of materials](./bom/v1.0.0.yaml) (also tracked at [bom/v1.yaml](./bom/v1.yaml)) records the frozen source revisions, licenses, and immutable OCI image digests used by these deployments. See the [operator documentation](https://github.com/suyori-project/docs) for deployment and configuration guidance.
 
 ## Compose
 
@@ -63,7 +62,7 @@ python3 -m unittest discover -s scripts/tests -v
 bash scripts/render.sh
 ```
 
-Use `python3 scripts/verify_bom.py --check-remote` for GitHub commit lookups and `python3 scripts/verify_images.py` with Skopeo and the GitHub CLI for manifest digest, platform and build provenance checks. The rendering check uses Helm 3, kubectl and kubeconform with strict Kubernetes 1.36.4 schemas. See [the CI installer](./scripts/ci-tools.sh) for tested versions.
+Use `python3 scripts/verify_bom.py --bom bom/v1.0.0.yaml --check-remote` for GitHub commit lookups and `python3 scripts/verify_images.py --bom bom/v1.0.0.yaml` with Skopeo and the GitHub CLI for anonymous GHCR manifest digest, platform, and SLSA build provenance checks. The rendering check uses Helm 3, kubectl and kubeconform with strict Kubernetes 1.36.4 schemas. See [the CI installer](./scripts/ci-tools.sh) for tested versions.
 
 ### Cluster and restore checks
 
@@ -105,8 +104,11 @@ E2E_SUITE=interop ./e2e/run.sh
 
 The [native suite](./e2e/native/) builds the pinned client-core example, desktop executable and Android Kotlin/UniFFI capability exporter in a temporary directory. It requires the browser suite's host tools, plus curl, Git, stable Rust, JDK 21, Python validation dependencies and an FFmpeg build with libx265 and AAC. Run it on Linux with network access to fetch the pinned sources and build dependencies.
 
+The [SDK interoperability suite](./e2e/sdk-interop/) fetches `sdk-rust`, `sdk-go`, `sdk-ts`, and `sdk-python` at their pinned BOM commits, verifies their `contracts.lock` alignment, and exercises live ConnectRPC calls (both JSON and binary Protobuf) against pinned Core and `plugin-runner` containers.
+
 ```bash
 ./e2e/native/run.sh
+./e2e/sdk-interop/run.sh
 ```
 
 The test uses a temporary CA, loopback ports and a dedicated database. It signs in with OIDC and PKCE, restores credentials, replays offline progress, waits for a real bearer expiry and checks revocation after logout. It asks Core to select a stream for a generated 10-bit HEVC Matroska file with embedded ASS subtitles. Both clients must negotiate direct playback with no worker transform requests.

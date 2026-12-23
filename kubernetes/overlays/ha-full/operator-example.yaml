@@ -8,7 +8,7 @@ metadata:
   namespace: suyori
 spec:
   replicas: 2
-  image: ghcr.io/suyori-project/core@sha256:ae64a8067f898e8342f189e5a0971dc9006b778b1eec2a1ab9bcc1a4f8197f90
+  image: ghcr.io/suyori-project/core@sha256:66d3eb7fc7ccfe1763230462be29c7175001615ed1aadcef145a6beaeb489151
   ha_mode: true
   public_port: 8080
   ops_port: 9090
@@ -63,3 +63,17 @@ spec:
     - playback_transform
   enabled: true
   timeout_ms: 15000
+---
+apiVersion: suyori.io/v1alpha1
+kind: SuyoriCatalog
+metadata:
+  name: local-canonical
+  namespace: suyori
+spec:
+  instance_ref: suyori-ha
+  catalogs:
+    - id: local_anime_canonical
+      title: Local Canonical Anime
+      domain: anime
+      source:
+        type: local_canonical

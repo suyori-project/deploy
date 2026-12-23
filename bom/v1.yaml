@@ -1,54 +1,54 @@
 apiVersion: suyori.io/v1
 kind: ReleaseBillOfMaterials
-release_train: "0.1.0"
+release_train: "1.0.0"
 contract_version: "v1"
 
 components:
   # Contracts, documentation, and official SDKs (MIT OR Apache-2.0)
   - name: contracts
     repository: https://github.com/suyori-project/contracts
-    commit: 1da58f62462708196bfebe18868fb7ef7be78227
-    version: "0.1.0"
+    commit: a461333dfb12b923119cf985357db893158fee13
+    version: "1.0.0"
     contract_version: "v1"
     license_spdx: "MIT OR Apache-2.0"
     category: contracts
 
   - name: docs
     repository: https://github.com/suyori-project/docs
-    commit: b4e19897ec2dc2bbec1b19bc16b16c122f31e58d
-    version: "0.1.0"
+    commit: 8fb5e2b4a9e8a180c9803f70041d4feb89e68232
+    version: "1.0.0"
     contract_version: "v1"
     license_spdx: "MIT OR Apache-2.0"
     category: docs
 
   - name: sdk-rust
     repository: https://github.com/suyori-project/sdk-rust
-    commit: f2deb85345679ed53352d5b0cf6e57e44abe9209
-    version: "0.1.0"
+    commit: 1acbcdaa8c6d8e798b0fc88a72621e85e10c3023
+    version: "1.0.0"
     contract_version: "v1"
     license_spdx: "MIT OR Apache-2.0"
     category: sdk
 
   - name: sdk-go
     repository: https://github.com/suyori-project/sdk-go
-    commit: 6016381cdf462fb19822014b3d92f0dfea7c5773
-    version: "0.1.0"
+    commit: b87edbccee456a35b7352ae210b5d7d0cc9a78f7
+    version: "1.0.0"
     contract_version: "v1"
     license_spdx: "MIT OR Apache-2.0"
     category: sdk
 
   - name: sdk-ts
     repository: https://github.com/suyori-project/sdk-ts
-    commit: d1a2ee3c5c95978c681157d6ca9e3196b3527084
-    version: "0.1.0"
+    commit: 62a9cd11fa612c5c93ad3569b2b00f6b5da411d1
+    version: "1.0.0"
     contract_version: "v1"
     license_spdx: "MIT OR Apache-2.0"
     category: sdk
 
   - name: sdk-python
     repository: https://github.com/suyori-project/sdk-python
-    commit: 1e7bef2c0fa4f8e9cf7fe1b6479065e473873342
-    version: "0.1.0"
+    commit: 54afabc9a8e4b831ac0e8877185db7ace671f33f
+    version: "1.0.0"
     contract_version: "v1"
     license_spdx: "MIT OR Apache-2.0"
     category: sdk
@@ -56,42 +56,42 @@ components:
   # Core server, clients, diagnostics, bridges, worker, operator, and tooling
   - name: core
     repository: https://github.com/suyori-project/core
-    commit: 5c6c044f47370f7655fe60b40230dea6fe7fb151
-    image: ghcr.io/suyori-project/core@sha256:ae64a8067f898e8342f189e5a0971dc9006b778b1eec2a1ab9bcc1a4f8197f90
-    version: "0.1.0"
+    commit: 79226b4653aeaca3af0ad93568b936879000b0d6
+    image: ghcr.io/suyori-project/core@sha256:66d3eb7fc7ccfe1763230462be29c7175001615ed1aadcef145a6beaeb489151
+    version: "1.0.0"
     contract_version: "v1"
     license_spdx: "AGPL-3.0-or-later"
     category: server
 
   - name: client-core
     repository: https://github.com/suyori-project/client-core
-    commit: 4c543055f261c44c9a93caf3a786355e4191fc01
-    version: "0.1.0"
+    commit: b84208d408eb16704be037abf3933cc96e536205
+    version: "1.0.0"
     contract_version: "v1"
     license_spdx: "MIT OR Apache-2.0"
     category: client
 
   - name: client-web
     repository: https://github.com/suyori-project/client-web
-    commit: 446eb44c52e9735227aa5f1c97dc28f8bfb447e4
-    image: ghcr.io/suyori-project/client-web@sha256:ab33a2f98cb9bf9afae697ecad059987bcdaf9f7820045ee3aaae2a73fe9d3df
-    version: "0.1.0"
+    commit: bd0b2c740397fcd6264bf74063bd9a532afeef27
+    image: ghcr.io/suyori-project/client-web@sha256:ad75dfa9137f3f45f3034046e6b46b7d62a75d8dff49f3fe1a182e19c6f756b1
+    version: "1.0.0"
     contract_version: "v1"
     license_spdx: "AGPL-3.0-or-later"
     category: client
 
   - name: client-desktop
     repository: https://github.com/suyori-project/client-desktop
-    commit: 5ac86fb59014b8b8114ca1e8dc18d5641c4f6666
-    version: "0.1.0"
+    commit: 5959d3ca836e952ef59fb17b51f58b39db410663
+    version: "1.0.0"
     contract_version: "v1"
     license_spdx: "GPL-3.0-or-later"
     category: client
 
   - name: client-android
     repository: https://github.com/suyori-project/client-android
-    commit: 890d1e8a40d02eb4196cec2f412084da93d040d9
-    version: "0.1.0"
+    commit: 045ff2e5655c745240c4f651a5ccc26c8d0fda8f
+    version: "1.0.0"
     contract_version: "v1"
     license_spdx: "GPL-3.0-or-later"
     category: client
@@ -100,31 +100,31 @@ components:
     repository: https://github.com/suyori-project/ops-ui
     commit: fc70528b66e44ebdcfdfc6cd65faea45d2d79ce9
     image: ghcr.io/suyori-project/ops-ui@sha256:aa8607c79cb62c63be28fa6795f1e2d4bddab5a042c314db6f0043427de2c019
-    version: "0.1.0"
+    version: "1.0.0"
     contract_version: "v1"
     license_spdx: "AGPL-3.0-or-later"
     category: ops
 
   - name: cli
     repository: https://github.com/suyori-project/cli
-    commit: 81422ecc964b6147a1782baeedb971d074f68f03
-    version: "0.1.0"
+    commit: b8c14cfdc183f4f96bfb2f6e17a8510d609278d3
+    version: "1.0.0"
     contract_version: "v1"
     license_spdx: "Apache-2.0"
     category: tooling
 
   - name: deploy
     repository: https://github.com/suyori-project/deploy
-    version: "0.1.0"
+    version: "1.0.0"
     contract_version: "v1"
     license_spdx: "Apache-2.0"
     category: deploy
 
   - name: operator
     repository: https://github.com/suyori-project/operator
-    commit: 187b1b814bb1ec6d5cd2902d468c59e1f07ad6eb
-    image: ghcr.io/suyori-project/operator@sha256:f5e6b1b300661888c9f12ea9e445b643c71dc612d50efee47a12f1dae443685d
-    version: "0.1.0"
+    commit: b4a67ddeddcc04f4bc6960c05cd2d502cd21d224
+    image: ghcr.io/suyori-project/operator@sha256:ef647e772bf044219cae4bc04cf6ef69b82b247691ae3e27508c3aeebd547309
+    version: "1.0.0"
     contract_version: "v1"
     license_spdx: "Apache-2.0"
     category: deploy
@@ -133,7 +133,7 @@ components:
     repository: https://github.com/suyori-project/worker-ffmpeg
     commit: 4e4815c4f86ae5b2b5da9040a79e3936c692e37c
     image: ghcr.io/suyori-project/worker-ffmpeg@sha256:e587e4c30d33cc246e76cfe12c446e3c46223be4e7c93bac874d5ddfca63bc9d
-    version: "0.1.0"
+    version: "1.0.0"
     contract_version: "v1"
     license_spdx: "AGPL-3.0-or-later"
     category: plugin-playback-transform
@@ -142,7 +142,7 @@ components:
     repository: https://github.com/suyori-project/bridge-jellyfin
     commit: 419bd52b051ccc112764321e466fe3be9abfe316
     image: ghcr.io/suyori-project/bridge-jellyfin@sha256:0984fcb091cd78477ebc2013b57f90543e2310a2f4aa0e94692c91892cc8b832
-    version: "0.1.0"
+    version: "1.0.0"
     contract_version: "v1"
     license_spdx: "AGPL-3.0-or-later"
     category: bridge
@@ -151,7 +151,7 @@ components:
     repository: https://github.com/suyori-project/bridge-webdav
     commit: 5e8aac4c6138a45ddb11b0ab1738c9142feee006
     image: ghcr.io/suyori-project/bridge-webdav@sha256:c436aeb3f9e11c979bcea8d3826beccca041f2f5df9831987610e375b5e77b96
-    version: "0.1.0"
+    version: "1.0.0"
     contract_version: "v1"
     license_spdx: "AGPL-3.0-or-later"
     category: bridge
@@ -160,7 +160,7 @@ components:
     repository: https://github.com/suyori-project/plugin-runner
     commit: 54c4a4556826a87c8536c8373d257448ac3124e3
     image: ghcr.io/suyori-project/plugin-runner@sha256:5227c7a3f7ac9daa4941e4ec7429ec023430c81eb9a5a06828b331b673cf556b
-    version: "0.1.0"
+    version: "1.0.0"
     contract_version: "v1"
     license_spdx: "AGPL-3.0-or-later"
     category: tooling
@@ -169,7 +169,7 @@ components:
   - name: plugin-identity-oidc
     repository: https://github.com/suyori-project/plugin-identity-oidc
     commit: 7c66d6fc998ff749e0ff3e0ce889ac75f10550b7
-    version: "0.1.0"
+    version: "1.0.0"
     contract_version: "v1"
     license_spdx: "AGPL-3.0-or-later"
     category: plugin-identity
@@ -177,7 +177,7 @@ components:
   - name: plugin-library-anilist
     repository: https://github.com/suyori-project/plugin-library-anilist
     commit: fd5710e5896a474a1298841ce78673912c2aa2eb
-    version: "0.1.0"
+    version: "1.0.0"
     contract_version: "v1"
     license_spdx: "AGPL-3.0-or-later"
     category: plugin-library
@@ -185,7 +185,7 @@ components:
   - name: plugin-library-simkl
     repository: https://github.com/suyori-project/plugin-library-simkl
     commit: 431823f53e877ca816609ee13b807c3fb6f14d8d
-    version: "0.1.0"
+    version: "1.0.0"
     contract_version: "v1"
     license_spdx: "AGPL-3.0-or-later"
     category: plugin-library
@@ -193,7 +193,7 @@ components:
   - name: plugin-library-trakt
     repository: https://github.com/suyori-project/plugin-library-trakt
     commit: 86f3626881c0456d4b6510804d88d4d1089a54b9
-    version: "0.1.0"
+    version: "1.0.0"
     contract_version: "v1"
     license_spdx: "AGPL-3.0-or-later"
     category: plugin-library
@@ -201,7 +201,7 @@ components:
   - name: plugin-library-mal
     repository: https://github.com/suyori-project/plugin-library-mal
     commit: ec2d51091d2d07033d8d5a37855869ef2abd65a2
-    version: "0.1.0"
+    version: "1.0.0"
     contract_version: "v1"
     license_spdx: "AGPL-3.0-or-later"
     category: plugin-library
@@ -209,7 +209,7 @@ components:
   - name: plugin-metadata-anilist
     repository: https://github.com/suyori-project/plugin-metadata-anilist
     commit: e31af7e952f832997b6440fed4330d986959e99c
-    version: "0.1.0"
+    version: "1.0.0"
     contract_version: "v1"
     license_spdx: "AGPL-3.0-or-later"
     category: plugin-metadata
@@ -217,7 +217,7 @@ components:
   - name: plugin-metadata-anidb
     repository: https://github.com/suyori-project/plugin-metadata-anidb
     commit: 48ae39912ef25d803e3603f4c5608068ce4e8f3e
-    version: "0.1.0"
+    version: "1.0.0"
     contract_version: "v1"
     license_spdx: "AGPL-3.0-or-later"
     category: plugin-metadata
@@ -225,7 +225,7 @@ components:
   - name: plugin-metadata-tmdb
     repository: https://github.com/suyori-project/plugin-metadata-tmdb
     commit: a8f7e57f5efe251391802b20e59bd2cec2e7847b
-    version: "0.1.0"
+    version: "1.0.0"
     contract_version: "v1"
     license_spdx: "AGPL-3.0-or-later"
     category: plugin-metadata
@@ -233,7 +233,7 @@ components:
   - name: plugin-metadata-tvdb
     repository: https://github.com/suyori-project/plugin-metadata-tvdb
     commit: 3fd533e7edc0ecbfb06e5c0c1747397fc32d9009
-    version: "0.1.0"
+    version: "1.0.0"
     contract_version: "v1"
     license_spdx: "AGPL-3.0-or-later"
     category: plugin-metadata
@@ -241,7 +241,7 @@ components:
   - name: plugin-mapping-ids
     repository: https://github.com/suyori-project/plugin-mapping-ids
     commit: 86fe9b613c7b48176c4d33fad90c178764d7af51
-    version: "0.1.0"
+    version: "1.0.0"
     contract_version: "v1"
     license_spdx: "AGPL-3.0-or-later"
     category: plugin-mapping
@@ -249,7 +249,7 @@ components:
   - name: plugin-indexer-prowlarr
     repository: https://github.com/suyori-project/plugin-indexer-prowlarr
     commit: 6e27c5657d041d1d508400ba3243fb2e701921b8
-    version: "0.1.0"
+    version: "1.0.0"
     contract_version: "v1"
     license_spdx: "AGPL-3.0-or-later"
     category: plugin-indexer
@@ -257,7 +257,7 @@ components:
   - name: plugin-indexer-torznab
     repository: https://github.com/suyori-project/plugin-indexer-torznab
     commit: dfa88305d39d6aa08f085b69af96e59e2a36e4cb
-    version: "0.1.0"
+    version: "1.0.0"
     contract_version: "v1"
     license_spdx: "AGPL-3.0-or-later"
     category: plugin-indexer
@@ -265,7 +265,7 @@ components:
   - name: plugin-indexer-newznab
     repository: https://github.com/suyori-project/plugin-indexer-newznab
     commit: 5717e804fcdb0408ffe195bf2a35b0bc213ed373
-    version: "0.1.0"
+    version: "1.0.0"
     contract_version: "v1"
     license_spdx: "AGPL-3.0-or-later"
     category: plugin-indexer
@@ -274,7 +274,7 @@ components:
     repository: https://github.com/suyori-project/plugin-intel-rules
     commit: 52370aca4cca4e559c61d0b31f65a9120adcd5c8
     image: ghcr.io/suyori-project/plugin-intel-rules@sha256:11cc242b4b4f9fc2f548a4e76a940b1e94b5b829314689ab4542058a725177b5
-    version: "0.1.0"
+    version: "1.0.0"
     contract_version: "v1"
     license_spdx: "AGPL-3.0-or-later"
     category: plugin-release-intelligence
@@ -282,7 +282,7 @@ components:
   - name: plugin-source-http
     repository: https://github.com/suyori-project/plugin-source-http
     commit: 12188f64ece3d69478bae14ffc234ce4cad78db8
-    version: "0.1.0"
+    version: "1.0.0"
     contract_version: "v1"
     license_spdx: "AGPL-3.0-or-later"
     category: plugin-source
@@ -290,7 +290,7 @@ components:
   - name: plugin-source-nntp
     repository: https://github.com/suyori-project/plugin-source-nntp
     commit: b10843a3b141abd2735c345bad89da6ee983256b
-    version: "0.1.0"
+    version: "1.0.0"
     contract_version: "v1"
     license_spdx: "AGPL-3.0-or-later"
     category: plugin-source
@@ -298,23 +298,23 @@ components:
   - name: plugin-storage-local
     repository: https://github.com/suyori-project/plugin-storage-local
     commit: 8da71ae3e23a5bd96a5893677370532d417d990f
-    version: "0.1.0"
+    version: "1.0.0"
     contract_version: "v1"
     license_spdx: "AGPL-3.0-or-later"
     category: plugin-storage
 
   - name: plugin-subtitles-opensubtitles
     repository: https://github.com/suyori-project/plugin-subtitles-opensubtitles
-    commit: 8a40253dfd85515100be9c04174753db4e151d5a
-    version: "0.1.0"
+    commit: 884bf0ac528475e11da6838ddef15ed14d477b95
+    version: "1.0.0"
     contract_version: "v1"
     license_spdx: "AGPL-3.0-or-later"
     category: plugin-subtitles
 
   - name: plugin-enrichment-aniskip
     repository: https://github.com/suyori-project/plugin-enrichment-aniskip
-    commit: 4fe3169338eb4fa89738b8d85b0d3c8354f23b1f
-    version: "0.1.0"
+    commit: 60f45bcf69460fa818414f0e5c70a50afffb8936
+    version: "1.0.0"
     contract_version: "v1"
     license_spdx: "AGPL-3.0-or-later"
     category: plugin-playback-enrichment
@@ -322,7 +322,7 @@ components:
   - name: plugin-notify-webhook
     repository: https://github.com/suyori-project/plugin-notify-webhook
     commit: f8c8d39d6f93e1cf27c514e7925389b811da1128
-    version: "0.1.0"
+    version: "1.0.0"
     contract_version: "v1"
     license_spdx: "AGPL-3.0-or-later"
     category: plugin-notifications
@@ -330,7 +330,7 @@ components:
   - name: plugin-presence-discord
     repository: https://github.com/suyori-project/plugin-presence-discord
     commit: 49b370971f02d2a7fd05902ec1cca7c9ac6fb0a5
-    version: "0.1.0"
+    version: "1.0.0"
     contract_version: "v1"
     license_spdx: "AGPL-3.0-or-later"
     category: plugin-presence

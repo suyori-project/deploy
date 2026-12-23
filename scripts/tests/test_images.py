@@ -118,3 +118,11 @@ class ImageAlignmentTest(unittest.TestCase):
             failures = "\n".join(verify_bom.verify_bom())
         self.assertIn("unrecognized component", failures)
         self.assertIn("plugin-mapping-ids", failures)
+
+    def test_versioned_release_bom_matches_v1_bom(self):
+        v1 = (ROOT / "bom/v1.yaml").read_text(encoding="utf-8")
+        train = yaml.safe_load(v1)["release_train"]
+        versioned = ROOT / "bom" / f"v{train}.yaml"
+        self.assertTrue(versioned.is_file(), f"missing {versioned}")
+        self.assertEqual(versioned.read_text(encoding="utf-8"), v1)
+        self.assertEqual(verify_bom.verify_bom(bom_path=versioned), [])

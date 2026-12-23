@@ -342,9 +342,14 @@ def alternative(cluster, wait, images):
         )
         config = cluster.resource("configmap", "suyori-suyori-ha-config")
         plugins = yaml.safe_load(config["data"]["config.yaml"])["plugins"]
-        return {p["id"] for p in plugins} == {"worker_ffmpeg", "identity_oidc"}
+        catalogs = yaml.safe_load(config["data"].get("catalogs.yaml", "{}")).get(
+            "catalogs", []
+        )
+        return {p["id"] for p in plugins} == {"worker_ffmpeg", "identity_oidc"} and {
+            c["id"] for c in catalogs
+        } == {"local_anime_canonical"}
 
-    wait("operator example and both plugin registrations", reconciled, timeout=180)
+    wait("operator example, plugins and SuyoriCatalog reconciliation", reconciled, timeout=180)
     check_core(cluster, "suyori-suyori-ha")
     cluster.kubectl("delete", "suyoriinstance", "suyori-ha", "--wait=false")
     wait(
