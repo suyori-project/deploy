@@ -109,11 +109,15 @@ test("Parallel duplicate discovery produces one check and no playback until sele
     try {
       expect(session.selectedOptionId === shared.optionId).toBeTruthy();
       expect(
-        session.primaryStream.streamUrl === source + "/primary.mp4",
+        session.primaryStream.streamUrl.startsWith("/media/streams/"),
       ).toBeTruthy();
-      const bytes = await peer.request.get(session.primaryStream.streamUrl, {
-        headers: { Range: "bytes=0-255" },
-      });
+      const bytes = await peer.request.get(
+        new URL(session.primaryStream.streamUrl, "https://client-peer:8443")
+          .href,
+        {
+          headers: { Range: "bytes=0-255" },
+        },
+      );
       expect(bytes.status()).toBe(206);
       expect(bytes.headers()["content-range"]).toMatch(
         /^bytes 0-255\/[1-9]\d+$/,

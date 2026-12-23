@@ -31,7 +31,7 @@ def run(source, images):
         fixtures.prepare(current, release.ROOT)
         workloads.install(current)
         wait(
-            "all eleven deployments ready",
+            "all thirteen deployments ready",
             lambda: workloads.ready(current, images),
             timeout=300,
         )

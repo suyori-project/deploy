@@ -50,7 +50,7 @@ openssl x509 -req -in "$runtime/native.csr" -days 1 -extfile "$runtime/ext" \
 
 python3 native/stack.py "$runtime"
 compose build e2e-fixtures
-compose up -d postgres e2e-fixtures plugin-runner worker-ffmpeg core client-web
+compose up -d postgres e2e-fixtures plugin-runner worker-ffmpeg core media-relay client-web
 
 loopback() {
   local published

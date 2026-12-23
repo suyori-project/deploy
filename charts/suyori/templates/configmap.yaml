@@ -22,6 +22,22 @@ data:
     security:
       token_encryption_key_file: "file:///run/secrets/suyori/token-kek"
       session_signing_key_file: "file:///run/secrets/suyori/session-signing-key"
+    {{- if .Values.mediaRelay.enabled }}
+    media_relay:
+      public_base_url: {{ .Values.mediaRelay.publicBaseUrl | quote }}
+      internal_base_url: {{ printf "http://%s-media-relay.%s.svc.cluster.local:%d/media" (include "suyori.fullname" .) .Release.Namespace (int .Values.mediaRelay.service.port) | quote }}
+      control_listen: "0.0.0.0:{{ .Values.service.relayControlPort }}"
+      control_endpoint: {{ printf "http://%s-relay-control.%s.svc.cluster.local:%d" (include "suyori.fullname" .) .Release.Namespace (int .Values.service.relayControlPort) | quote }}
+      ticket_signing_key_file: {{ printf "file:///run/secrets/media-relay/%s" .Values.mediaRelay.ticketSigningKey | quote }}
+      {{- if .Values.mediaRelay.controlAuthTokenKey }}
+      control_auth_token_file: {{ printf "file:///run/secrets/media-relay/%s" .Values.mediaRelay.controlAuthTokenKey | quote }}
+      {{- end }}
+      revocation:
+        heartbeat_seconds: {{ .Values.mediaRelay.revocation.heartbeatSeconds }}
+        staleness_window_seconds: {{ .Values.mediaRelay.revocation.stalenessWindowSeconds }}
+        replay_buffer_size: {{ .Values.mediaRelay.revocation.replayBufferSize }}
+        fail_closed: {{ .Values.mediaRelay.revocation.failClosed }}
+    {{- end }}
     infrastructure:
       event_bus:
         backend: {{ .Values.config.infrastructure.eventBusBackend }}

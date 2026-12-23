@@ -110,6 +110,13 @@ def validate_compose_stacks(
                 failures.append(
                     f"{compose_path}: HA compose stack must declare at least 2 core replicas (found {core_replicas})"
                 )
+            relay_replicas = [
+                name for name in services if name.startswith("media-relay")
+            ]
+            if len(relay_replicas) < 2:
+                failures.append(
+                    f"{compose_path}: HA compose stack must declare at least 2 media-relay replicas (found {relay_replicas})"
+                )
             if "postgres" not in services:
                 failures.append(f"{compose_path}: HA compose stack must declare postgres service")
 
@@ -155,6 +162,8 @@ def validate_compose_stacks(
                     failures.append(f"{label}: PostgreSQL certificate verification is required")
                 if "http://localhost:3000" not in doc["server"].get("cors_allowed_origins", []):
                     failures.append(f"{label}: missing browser origin for Watch Together")
+                if not isinstance(doc.get("media_relay"), dict):
+                    failures.append(f"{label}: server.yaml must declare media_relay")
 
     return failures
 
@@ -167,6 +176,8 @@ def validate_kubernetes_manifests(
     k8s_dir = ROOT / "kubernetes" / "base"
 
     found_ops_netpol = False
+    found_relay_control_netpol = False
+    found_relay_hpa = False
     base_runner = None
     for path in sorted(k8s_dir.glob("*.yaml")):
         docs = [d for d in yaml.safe_load_all(path.read_text(encoding="utf-8")) if d is not None]
@@ -195,15 +206,36 @@ def validate_kubernetes_manifests(
                     )
                     if key == "server.yaml" and isinstance(embedded, dict):
                         failures.extend(check_server_topology(label, embedded))
+                        if not isinstance(embedded.get("media_relay"), dict):
+                            failures.append(f"{label}: server.yaml must declare media_relay")
             elif kind == "NetworkPolicy":
                 for rule in doc.get("spec", {}).get("ingress", []):
                     ports = [p.get("port") for p in rule.get("ports", [])]
                     if 9090 in ports and rule.get("from"):
                         found_ops_netpol = True
+                    if 9091 in ports and rule.get("from"):
+                        peers = [
+                            peer.get("podSelector", {}).get("matchLabels", {}).get("app.kubernetes.io/component")
+                            for peer in rule.get("from", [])
+                        ]
+                        if peers == ["media-relay"]:
+                            found_relay_control_netpol = True
+            elif kind == "HorizontalPodAutoscaler":
+                target = doc.get("spec", {}).get("scaleTargetRef", {})
+                if target.get("kind") == "Deployment" and target.get("name") == "suyori-media-relay":
+                    found_relay_hpa = True
 
     if not found_ops_netpol:
         failures.append(
             "kubernetes/base/networkpolicy.yaml: missing NetworkPolicy ingress rule isolating ops port 9090"
+        )
+    if not found_relay_control_netpol:
+        failures.append(
+            "kubernetes/base/networkpolicy.yaml: missing NetworkPolicy ingress rule isolating relay-control port 9091 strictly to media-relay"
+        )
+    if not found_relay_hpa:
+        failures.append(
+            "kubernetes/base/: missing HorizontalPodAutoscaler targeting suyori-media-relay"
         )
 
     overlay_dir = ROOT / "kubernetes" / "overlays" / "ha-full"
@@ -262,6 +294,10 @@ def validate_kubernetes_manifests(
             elif api_version == "suyori.io/v1alpha1" and kind == "SuyoriInstance":
                 found_operator_instance = True
                 spec = doc.get("spec", {})
+                if not isinstance(spec.get("media_relay"), dict):
+                    failures.append(
+                        f"kubernetes/overlays/ha-full/{path.name}: SuyoriInstance must declare spec.media_relay"
+                    )
                 if spec.get("ha_mode"):
                     infra = spec.get("infrastructure", {})
                     for sub in (*HA_CHECK_SUBSYSTEMS, "outbox_queue"):
@@ -300,8 +336,12 @@ def validate_helm_and_bom() -> list[str]:
     for tmpl in (
         "_helpers.tpl",
         "deployment-core.yaml",
+        "deployment-media-relay.yaml",
         "service-core.yaml",
+        "service-media-relay.yaml",
+        "hpa-media-relay.yaml",
         "networkpolicy-ops.yaml",
+        "networkpolicy-media-relay.yaml",
         "configmap.yaml",
     ):
         tmpl_path = ROOT / "charts" / "suyori" / "templates" / tmpl

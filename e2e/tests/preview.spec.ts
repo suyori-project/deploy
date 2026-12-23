@@ -91,7 +91,7 @@ test("Core probes a selected file once and revokes each direct playback preview 
       if (!assets?.length) throw Error("session had no preview");
       active.delete(id);
       for (const url of assets)
-        expect((await request.get(url)).status()).toBe(404);
+        expect([404, 410]).toContain((await request.get(url)).status());
     };
     try {
       for (const i of [1, 2]) {
@@ -105,10 +105,7 @@ test("Core probes a selected file once and revokes each direct playback preview 
         expect(Boolean(id) && !active.has(id)).toBe(true);
         active.set(id, []);
         await checkStats(1, i);
-        expect(
-          primaryStream.streamUrl ===
-            "http://e2e-fixtures:4000/source/tracks.mkv",
-        ).toBe(true);
+        expect(primaryStream.streamUrl.startsWith("/media/streams/")).toBe(true);
         expect(primaryStream.videoCodec).toBe("av1");
         expect(primaryStream.audioCodec).toBe("opus");
         expect(result.selectedOptionId === selected.optionId).toBe(true);
@@ -117,13 +114,19 @@ test("Core probes a selected file once and revokes each direct playback preview 
         expect(enriched.subtitleLanguages).toEqual(["eng"]);
         if (!trickplay?.vttUrl || !trickplay.spriteUrls.length)
           throw Error("direct preview missing");
-        const assets = [trickplay.vttUrl, ...trickplay.spriteUrls];
+        const webOrigin = "https://client-web:8443";
+        const assets = [trickplay.vttUrl, ...trickplay.spriteUrls].map(
+          (u) => new URL(u, webOrigin).href,
+        );
+        expect(
+          assets.every((u) => new URL(u).pathname.startsWith("/media/assets/")),
+        ).toBe(true);
         expect(
           assets.some((url) => [...active.values()].flat().includes(url)),
         ).toBe(false);
         active.set(id, assets);
-        const vtt = await request.get(trickplay.vttUrl);
-        const sprite = await request.get(trickplay.spriteUrls[0]);
+        const vtt = await request.get(assets[0]);
+        const sprite = await request.get(assets[1]);
         expect((await vtt.text()).startsWith("WEBVTT")).toBe(true);
         expect(sprite.headers()["content-type"]).toBe("image/jpeg");
         expect((await sprite.body()).length).toBeGreaterThan(512);

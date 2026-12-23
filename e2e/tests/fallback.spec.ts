@@ -29,7 +29,7 @@ test("failed client-side Matroska range reads recover with a real lossless remux
       .first();
     await openTitleDetails(page, card);
 
-    const media = "**/plugins/storage_local/files/**";
+    const media = "**/media/streams/**";
     let interrupted = 0;
     await context.route(media, (route) => {
       const input = route.request();
@@ -84,9 +84,13 @@ test("failed client-side Matroska range reads recover with a real lossless remux
     await frames(video);
     await exitPlayer(page);
     await expect.poll(() => sessions(request)).toBe(0);
-    expect(
-      (await context.request.get(resolved.primaryStream.streamUrl)).status(),
-    ).toBe(404);
+    expect([404, 410]).toContain(
+      (
+        await context.request.get(
+          new URL(resolved.primaryStream.streamUrl, origin).href,
+        )
+      ).status(),
+    );
   } finally {
     await context.close();
   }

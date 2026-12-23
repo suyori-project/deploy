@@ -34,7 +34,7 @@ services:
       - internal
 
   plugin-runner:
-    image: ghcr.io/suyori-project/plugin-runner@sha256:5227c7a3f7ac9daa4941e4ec7429ec023430c81eb9a5a06828b331b673cf556b
+    image: ghcr.io/suyori-project/plugin-runner@sha256:2ffc5f9fda3c6455a8327068c2c193c8065c1e42292b76836794f2149ef0f91f
     restart: unless-stopped
     environment:
       SUYORI_LISTEN_ADDR: "0.0.0.0:50051"
@@ -51,7 +51,7 @@ services:
       - internal
 
   core:
-    image: ghcr.io/suyori-project/core@sha256:66d3eb7fc7ccfe1763230462be29c7175001615ed1aadcef145a6beaeb489151
+    image: ghcr.io/suyori-project/core@sha256:df4ea5b259f7ea4ff1868d60ef0f8262efcc5f530fe889625c62640cb51c4f52
     restart: unless-stopped
     command: ["--config", "/etc/suyori/server.yaml"]
     depends_on:
@@ -66,22 +66,44 @@ services:
       - postgres_ca
       - token_kek
       - session_signing_key
+      - relay_ticket_signing_key
+      - relay_control_auth_token
     ports:
       - "8080:8080"
     networks:
       - public
       - internal
+      - relay_control
       - ops
 
-  client-web:
-    image: ghcr.io/suyori-project/client-web@sha256:ad75dfa9137f3f45f3034046e6b46b7d62a75d8dff49f3fe1a182e19c6f756b1
+  media-relay:
+    image: ghcr.io/suyori-project/media-relay@sha256:3846aef90d56b88549737f457e8447338db6b83dffe7ac8ff59bfe1a94f24219
     restart: unless-stopped
     depends_on:
       - core
-      - plugin-runner
+    environment:
+      SUYORI_MEDIA_RELAY_LISTEN: "0.0.0.0:8082"
+      SUYORI_MEDIA_RELAY_CONTROL_ENDPOINT: "http://core:9091"
+      SUYORI_MEDIA_RELAY_TICKET_SIGNING_KEY_FILE: "file:///run/secrets/relay_ticket_signing_key"
+      SUYORI_MEDIA_RELAY_CONTROL_AUTH_TOKEN_FILE: "file:///run/secrets/relay_control_auth_token"
+      SUYORI_MEDIA_RELAY_REVOCATION_FAIL_CLOSED: "true"
+    secrets:
+      - relay_ticket_signing_key
+      - relay_control_auth_token
+    networks:
+      - internal
+      - relay_control
+      - providers
+
+  client-web:
+    image: ghcr.io/suyori-project/client-web@sha256:9caeb5107fb588b877c8b7da314f3e9cbbb2c2be2a341e83ee46001ee562accb
+    restart: unless-stopped
+    depends_on:
+      - core
+      - media-relay
     environment:
       SUYORI_CORE_UPSTREAM: "core:8080"
-      SUYORI_PLUGIN_RUNNER_UPSTREAM: "plugin-runner:50051"
+      SUYORI_MEDIA_RELAY_UPSTREAM: "media-relay:8082"
     ports:
       - "3000:8080"
     networks:
@@ -89,7 +111,7 @@ services:
       - internal
 
   ops-ui:
-    image: ghcr.io/suyori-project/ops-ui@sha256:aa8607c79cb62c63be28fa6795f1e2d4bddab5a042c314db6f0043427de2c019
+    image: ghcr.io/suyori-project/ops-ui@sha256:5fb8b6a56514c394a5abb8723d3dcf98c4dd9311a119215c429ee4243b0e94c0
     restart: unless-stopped
     depends_on:
       - core
@@ -115,6 +137,10 @@ secrets:
     file: ./secrets/token-kek
   session_signing_key:
     file: ./secrets/session-signing-key
+  relay_ticket_signing_key:
+    file: ./secrets/relay-ticket-signing-key
+  relay_control_auth_token:
+    file: ./secrets/relay-control-auth-token
   oidc_client_secret:
     file: ./secrets/oidc-client-secret
   anilist_client_secret:
@@ -129,6 +155,8 @@ networks:
   public:
   providers:
   internal:
+    internal: true
+  relay_control:
     internal: true
   ops:
     internal: true

@@ -62,7 +62,7 @@ def configure(runtime):
             "storage",
             {
                 "root_dir": "/media",
-                "url_base": "https://client-web:8443/plugins/storage_local/files",
+                "url_base": "http://plugin-runner:50051/plugins/storage_local/files",
             },
             {"signing_key": "storage_signing_key"},
         ),
@@ -73,7 +73,7 @@ def configure(runtime):
                 "host": "127.0.0.1",
                 "port": 4563,
                 "timeout_ms": 2500,
-                "stream_base_url": "https://client-web:8443/plugins/source_nntp/streams",
+                "stream_base_url": "http://plugin-runner:50051/plugins/source_nntp/streams",
             },
             {"user": "news_user", "password": "news_password", "ca": "ca.crt"},
         ),

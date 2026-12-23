@@ -42,16 +42,18 @@ def fetch(url, status=200, method="GET", **kwargs):
     reply = requests.request(
         method, url, verify=CA, allow_redirects=False, timeout=15, **kwargs
     )
-    if reply.status_code != status:
+    if status is not None and reply.status_code != status:
         print("Unexpected", method, "status", reply.status_code, "expected", status)
         raise AssertionError
     return reply
 
 
-def media_url(url, mount="storage_local/files"):
+def media_url(url, _mount="streams"):
+    if url.startswith("/media/"):
+        url = WEB + url
     parts = urlsplit(url)
     assert parts.scheme == "https" and parts.netloc == "client-web:8443"
-    assert parts.path.startswith("/plugins/" + mount + "/") and parts.query
+    assert parts.path.startswith("/media/streams/") and len(parts.path) > len("/media/streams/")
     return url
 
 

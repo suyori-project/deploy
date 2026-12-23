@@ -30,14 +30,14 @@ spec:
           type: RuntimeDefault
       containers:
         - name: worker-ffmpeg
-          image: ghcr.io/suyori-project/worker-ffmpeg@sha256:e587e4c30d33cc246e76cfe12c446e3c46223be4e7c93bac874d5ddfca63bc9d
+          image: ghcr.io/suyori-project/worker-ffmpeg@sha256:4e5f4a183e41bf02b98b45b1b5a668df98a149792de98af38dbe6c93c3fba8e1
           env:
             - name: SUYORI_LISTEN_ADDR
               value: "0.0.0.0:8081"
             - name: SUYORI_WORKER_PUBLIC_BASE_URL
-              value: "https://suyori.example.org"
-            - name: SUYORI_WORKER_ALLOWED_ORIGINS
-              value: "https://suyori.example.org"
+              value: "http://suyori-worker-ffmpeg.suyori.svc.cluster.local:8081"
+            - name: SUYORI_MEDIA_RELAY_ORIGIN
+              value: "http://suyori-media-relay.suyori.svc.cluster.local:8082"
             - name: SUYORI_WORKER_MAX_OUTPUT_BYTES
               value: "402653184"
             - name: SUYORI_WORKER_HW_ACCEL
@@ -122,6 +122,9 @@ spec:
         - podSelector:
             matchLabels:
               app.kubernetes.io/component: core
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/component: media-relay
         - podSelector:
             matchLabels:
               app.kubernetes.io/component: client-web

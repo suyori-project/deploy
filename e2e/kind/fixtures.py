@@ -13,7 +13,13 @@ def prepare(cluster, root):
     host = "test-edge.suyori.svc.cluster.local"
     dsn = (folder / "dsn").read_text().replace("/postgres/ca.crt", "/suyori/ca.crt")
     (folder / "postgres-dsn").write_text(dsn)
-    for item in ["storage-signing-key", "anilist-client-secret", "oidc-client-secret"]:
+    for item in [
+        "storage-signing-key",
+        "anilist-client-secret",
+        "oidc-client-secret",
+        "ticket-signing-key",
+        "control-auth-token",
+    ]:
         (folder / item).write_text(secrets.token_hex(32))
 
     def mount(name, *files):
@@ -38,6 +44,7 @@ def prepare(cluster, root):
     # The alternative controller example projects keys into different mount points.
     mount("suyori-postgres-secret", "dsn", "ca.crt")
     mount("suyori-security-secret", "token-kek", "session-signing-key")
+    mount("suyori-media-relay-secrets", "ticket-signing-key", "control-auth-token")
     (folder / "jellyfin-ticket-key").write_bytes(
         base64.b64encode(secrets.token_bytes(32))
     )

@@ -160,15 +160,16 @@ def verify_bom(
     if not SEMVER_RE.match(release_train):
         failures.append(f"{target_path}: invalid SemVer release_train `{release_train}`")
     elif target_path.resolve() == (ROOT / "bom" / "v1.yaml").resolve():
-        versioned_path = ROOT / "bom" / f"v{release_train}.yaml"
-        if not versioned_path.is_file():
-            failures.append(
-                f"{versioned_path}: missing versioned release BOM matching release_train `{release_train}`"
-            )
-        elif versioned_path.read_text(encoding="utf-8") != raw_text:
-            failures.append(
-                f"{versioned_path}: versioned release BOM diverges from bom/v1.yaml"
-            )
+        if "-" not in release_train:
+            versioned_path = ROOT / "bom" / f"v{release_train}.yaml"
+            if not versioned_path.is_file():
+                failures.append(
+                    f"{versioned_path}: missing versioned release BOM matching release_train `{release_train}`"
+                )
+            elif versioned_path.read_text(encoding="utf-8") != raw_text:
+                failures.append(
+                    f"{versioned_path}: versioned release BOM diverges from bom/v1.yaml"
+                )
 
     components = doc.get("components")
     if not isinstance(components, list):
@@ -275,7 +276,14 @@ def verify_bom(
     elif check_remote and is_historical_v1_0_0:
         pins_note = " (historical v1.0.0: transitive pin checks skipped; pass --check-pins to enforce)"
 
-    failures.extend(validate_images(ROOT, bom_images))
+    failures.extend(
+        validate_images(
+            ROOT,
+            bom_images,
+            check_manifests=(target_path.resolve() == BOM_PATH.resolve()),
+            require_media_relay=(not is_historical_v1_0_0),
+        )
+    )
 
     if not failures:
         remote_note = " (with remote commit verification)" if check_remote else ""

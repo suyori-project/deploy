@@ -95,6 +95,10 @@ test.describe("Phase 1: Multi-user OIDC isolation & AniList sync", () => {
     await pullFromTracker(alicePage);
 
     await closeSettings(alicePage);
+    await alicePage.getByTestId("nav-library").click();
+    await expect(
+      alicePage.getByText("Frieren: Beyond Journey's End").first(),
+    ).toBeVisible();
     await alicePage.getByTestId("nav-browse").click();
     await expect(
       alicePage.getByText("Frieren: Beyond Journey's End").first(),
@@ -214,6 +218,8 @@ test.describe("Phase 1: Multi-user OIDC isolation & AniList sync", () => {
     await pullFromTracker(bobPage);
 
     await closeSettings(bobPage);
+    await bobPage.getByTestId("nav-library").click();
+    await expect(bobPage.getByText("Jujutsu Kaisen").first()).toBeVisible();
     await bobPage.getByTestId("nav-browse").click();
     await expect(bobPage.getByText("Jujutsu Kaisen").first()).toBeVisible();
     await expect(

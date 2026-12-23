@@ -28,3 +28,17 @@ app.kubernetes.io/name: {{ include "suyori.name" . }}
 app.kubernetes.io/instance: {{ .Release.Name }}
 app.kubernetes.io/component: core
 {{- end -}}
+
+{{- define "suyori.mediaRelayLabels" -}}
+helm.sh/chart: {{ printf "%s-%s" .Chart.Name .Chart.Version | replace "+" "_" | trunc 63 | trimSuffix "-" }}
+{{ include "suyori.mediaRelaySelectorLabels" . }}
+app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
+app.kubernetes.io/managed-by: {{ .Release.Service }}
+app.kubernetes.io/part-of: suyori
+{{- end -}}
+
+{{- define "suyori.mediaRelaySelectorLabels" -}}
+app.kubernetes.io/name: {{ include "suyori.name" . }}
+app.kubernetes.io/instance: {{ .Release.Name }}
+app.kubernetes.io/component: media-relay
+{{- end -}}

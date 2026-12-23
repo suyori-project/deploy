@@ -10,5 +10,13 @@ httpsServer(
     cert: readFileSync("/native/server.crt"),
     key: readFileSync("/native/server.key"),
   },
-  (req, res) => forward(req, res, "core", 8080),
+  (req, res) => {
+    if (req.url?.startsWith("/media/")) {
+      return forward(req, res, "media-relay", 8082);
+    }
+    if (req.url?.startsWith("/sessions/")) {
+      return forward(req, res, "worker-ffmpeg", 8081);
+    }
+    return forward(req, res, "core", 8080);
+  },
 ).listen(4443, "0.0.0.0");

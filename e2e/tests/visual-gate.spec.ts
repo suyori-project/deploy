@@ -6,8 +6,8 @@ import {
   assertCleanSignIn,
   assertSignedIn,
   exitPlayer,
+  openEpisodeVersionsModal,
   openTitleDetails,
-  openVersionsModal,
   revealHud,
   toggleStatsForNerds,
 } from "./ui";
@@ -103,15 +103,15 @@ test.describe("Multi-viewport visual verification gate", () => {
         await expect(page.getByTestId("episode-button").first()).toBeVisible();
         await captureSurface(page, vp.name, "title-details");
 
-        // Stream Selector via per-episode Versions (0 premature session opens)
-        const ep3Versions = page
-          .locator('[data-testid="episode-button"][data-episode-number="3"]')
-          .getByTestId("episode-versions-button");
-        const versionsTrigger =
-          (await ep3Versions.count()) > 0
-            ? ep3Versions
-            : page.getByTestId("episode-versions-button").first();
-        const { dialog } = await openVersionsModal(page, versionsTrigger);
+        // Stream Selector via per-episode overflow menu (0 premature session opens)
+        const ep3Card = page.locator(
+          '[data-testid="episode-button"][data-episode-number="3"]',
+        );
+        const targetEpisode =
+          (await ep3Card.count()) > 0
+            ? ep3Card
+            : page.getByTestId("episode-button").first();
+        const { dialog } = await openEpisodeVersionsModal(page, targetEpisode);
         await expect(
           dialog.getByTestId("stream-option-row").first(),
         ).toBeVisible();

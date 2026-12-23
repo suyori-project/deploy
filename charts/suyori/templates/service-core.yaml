@@ -29,3 +29,21 @@ spec:
       port: {{ .Values.service.opsPort }}
       targetPort: ops
       protocol: TCP
+{{- if .Values.mediaRelay.enabled }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "suyori.fullname" . }}-relay-control
+  labels:
+    {{- include "suyori.labels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "suyori.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: relay-control
+      port: {{ .Values.service.relayControlPort }}
+      targetPort: relay-control
+      protocol: TCP
+{{- end }}

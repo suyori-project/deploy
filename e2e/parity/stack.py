@@ -166,9 +166,6 @@ def configure(runtime):
         )
     fixture["build"]["context"] = str(E2E / "fixtures")
     services["playwright"]["build"]["context"] = str(E2E / "tests")
-    services["worker-ffmpeg"]["environment"]["SUYORI_WORKER_ALLOWED_ORIGINS"] += (
-        ",http://e2e-fixtures:4000"
-    )
     save(runtime / "compose.yml", stack)
 
 

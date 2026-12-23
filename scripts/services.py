@@ -5,11 +5,14 @@ from typing import Any
 PROXIES = {
     "client-web": {
         "SUYORI_CORE_UPSTREAM": "suyori-core-public",
-        "SUYORI_PLUGIN_RUNNER_UPSTREAM": "suyori-plugin-runner",
+        "SUYORI_MEDIA_RELAY_UPSTREAM": "suyori-media-relay",
         "SUYORI_WORKER_UPSTREAM": "suyori-worker-ffmpeg",
     },
     "ops-ui": {"SUYORI_OPS_UPSTREAM": "suyori-core-ops"},
 }
+
+FORBIDDEN_CLIENT_WEB_ENV = {"SUYORI_PLUGIN_RUNNER_UPSTREAM"}
+FORBIDDEN_WORKER_ENV = {"SUYORI_WORKER_ALLOWED_ORIGINS"}
 
 
 def check_services(resources: list[dict[str, Any]]) -> list[str]:
@@ -20,7 +23,7 @@ def check_services(resources: list[dict[str, Any]]) -> list[str]:
         for doc in resources
         if doc["kind"] == "Deployment"
     ]
-    targets = {}
+    targets: dict[tuple[str, str], set[str]] = {}
     for service in services:
         name = service["metadata"]["name"]
         namespace = service["metadata"].get("namespace", "default")
@@ -54,21 +57,71 @@ def check_services(resources: list[dict[str, Any]]) -> list[str]:
             if backing is None:
                 failures.append(f"{name}: missing container port {target}")
             if selector.get("app.kubernetes.io/component") == "core":
-                is_ops = route.get("name") == "ops"
+                route_name = route.get("name")
+                is_ops = route_name == "ops"
+                is_relay_control = route_name == "relay-control"
                 if is_ops != (backing == 9090) or is_ops != name.endswith("-ops"):
                     failures.append(
-                        f"{name}: Core public and ops ports must remain separate"
+                        f"{name}: Core public, ops, and relay-control ports must remain separate"
+                    )
+                if is_relay_control != (
+                    backing == 9091
+                ) or is_relay_control != name.endswith("-relay-control"):
+                    failures.append(
+                        f"{name}: Core public, ops, and relay-control ports must remain separate"
                     )
                 if is_ops and service["spec"].get("type", "ClusterIP") != "ClusterIP":
                     failures.append(f"{name}: ops must stay internal")
+                if (
+                    is_relay_control
+                    and service["spec"].get("type", "ClusterIP") != "ClusterIP"
+                ):
+                    failures.append(f"{name}: relay-control must stay internal")
             targets[namespace, name].add(
                 f"{name}.{namespace}.svc.cluster.local:{route['port']}"
             )
 
     for namespace, pod in pods:
         for container in pod["spec"]["containers"]:
-            upstreams = PROXIES.get(container["name"], {})
+            cname = container["name"]
+            upstreams = PROXIES.get(cname, {})
             env = {item["name"]: item.get("value") for item in container.get("env", [])}
+            if cname == "client-web":
+                for forbidden in sorted(FORBIDDEN_CLIENT_WEB_ENV & set(env)):
+                    failures.append(
+                        f"client-web must not configure deprecated {forbidden}"
+                    )
+            if cname == "worker-ffmpeg":
+                for forbidden in sorted(FORBIDDEN_WORKER_ENV & set(env)):
+                    failures.append(
+                        f"worker-ffmpeg must not configure deprecated {forbidden}"
+                    )
+                relay_targets = targets.get((namespace, "suyori-media-relay"), set())
+                expected_origins = {f"http://{host}" for host in relay_targets}
+                if relay_targets and env.get("SUYORI_MEDIA_RELAY_ORIGIN") not in expected_origins:
+                    failures.append(
+                        "worker-ffmpeg SUYORI_MEDIA_RELAY_ORIGIN must resolve to the suyori-media-relay Service origin"
+                    )
+            if cname == "media-relay":
+                control_endpoints = {
+                    f"http://{host}"
+                    for (ns, svc), hosts in targets.items()
+                    if ns == namespace and svc.endswith("-relay-control")
+                    for host in hosts
+                } | {
+                    f"http://{svc}:{host.rsplit(':', 1)[1]}"
+                    for (ns, svc), hosts in targets.items()
+                    if ns == namespace and svc.endswith("-relay-control")
+                    for host in hosts
+                }
+                if (
+                    control_endpoints
+                    and env.get("SUYORI_MEDIA_RELAY_CONTROL_ENDPOINT")
+                    not in control_endpoints
+                ):
+                    failures.append(
+                        "media-relay SUYORI_MEDIA_RELAY_CONTROL_ENDPOINT must target Core's relay-control Service"
+                    )
             for setting, service_name in upstreams.items():
                 allowed = targets.get((namespace, service_name), set())
                 if setting == "SUYORI_WORKER_UPSTREAM" and not allowed:
@@ -113,6 +166,13 @@ def check_worker(server: dict, namespace: str, resources: list[dict]) -> list[st
 def check_compose_proxies(label: str, services: dict[str, Any]) -> list[str]:
     failures = []
     cores = {name for name in services if name == "core" or name.startswith("core-")}
+    relays = {
+        name
+        for name in services
+        if name == "media-relay" or name.startswith("media-relay-")
+    }
+    if not relays:
+        failures.append(f"{label}: compose stack must declare media-relay")
     for name in cores:
         for binding in services[name].get("ports", []):
             if isinstance(binding, dict):
@@ -122,6 +182,36 @@ def check_compose_proxies(label: str, services: dict[str, Any]) -> list[str]:
                 target, host = raw.split(":")[-1], raw.split(":")[0]
             if target == "9090" and host != "127.0.0.1":
                 failures.append(f"{label}: Core ops port must stay on loopback")
+            if target == "9091" and host != "127.0.0.1":
+                failures.append(
+                    f"{label}: Core relay-control port must not be publicly exposed"
+                )
+    relay_upstreams = {f"{r}:8082" for r in relays} | {"media-relay:8082"}
+    core_control = {f"http://{c}:9091" for c in cores} | {"http://core:9091"}
+    for name in sorted(relays):
+        env = services[name].get("environment", {})
+        if env.get("SUYORI_MEDIA_RELAY_CONTROL_ENDPOINT") not in core_control:
+            failures.append(
+                f"{label}: {name} has invalid SUYORI_MEDIA_RELAY_CONTROL_ENDPOINT"
+            )
+        if not str(env.get("SUYORI_MEDIA_RELAY_TICKET_SIGNING_KEY_FILE", "")).startswith(
+            "file:///"
+        ):
+            failures.append(
+                f"{label}: {name} must set SUYORI_MEDIA_RELAY_TICKET_SIGNING_KEY_FILE to a file:// URI"
+            )
+    if "worker-ffmpeg" in services:
+        wenv = services["worker-ffmpeg"].get("environment", {})
+        if "SUYORI_WORKER_ALLOWED_ORIGINS" in wenv:
+            failures.append(
+                f"{label}: worker-ffmpeg must not set deprecated SUYORI_WORKER_ALLOWED_ORIGINS"
+            )
+        if wenv.get("SUYORI_MEDIA_RELAY_ORIGIN") not in {
+            f"http://{u}" for u in relay_upstreams
+        }:
+            failures.append(
+                f"{label}: worker-ffmpeg must set SUYORI_MEDIA_RELAY_ORIGIN to the internal media-relay origin"
+            )
     for name in ("client-web", "client-peer", "ops-ui"):
         if name == "client-peer" and name not in services:
             continue
@@ -129,8 +219,12 @@ def check_compose_proxies(label: str, services: dict[str, Any]) -> list[str]:
         if name == "ops-ui":
             expected = {"SUYORI_OPS_UPSTREAM": {f"{c}:9090" for c in cores}}
         else:
+            if "SUYORI_PLUGIN_RUNNER_UPSTREAM" in env:
+                failures.append(
+                    f"{label}: {name} must not configure deprecated SUYORI_PLUGIN_RUNNER_UPSTREAM"
+                )
             expected = {
-                "SUYORI_PLUGIN_RUNNER_UPSTREAM": {"plugin-runner:50051"},
+                "SUYORI_MEDIA_RELAY_UPSTREAM": relay_upstreams,
                 "SUYORI_CORE_UPSTREAM": {f"{c}:8080" for c in cores},
             }
             if "worker-ffmpeg" in services:

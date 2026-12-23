@@ -14,6 +14,7 @@ import {
   assertSignedIn,
   closeSettings,
   exitPlayer,
+  openEpisodeVersionsModal,
   openSettings,
   openTitleDetails,
   openVersionsModal,
@@ -152,13 +153,13 @@ test("Matroska, version switching, ALWAYS_CHOOSE mode and offline progress use t
     await frames(video);
     await exitPlayer(page);
 
-    // Per-episode Versions button opens Stream Selector via ListPlaybackOptions with 0 ResolvePlayback calls.
+    // Per-episode overflow menu opens Stream Selector via ListPlaybackOptions with 0 ResolvePlayback calls.
     const ep3Card = page.locator(
       '[data-testid="episode-button"][data-episode-number="3"]',
     );
-    const { dialog: ep3Versions } = await openVersionsModal(
+    const { dialog: ep3Versions } = await openEpisodeVersionsModal(
       page,
-      ep3Card.getByTestId("episode-versions-button"),
+      ep3Card,
     );
     await expect(ep3Versions.getByTestId("stream-option-row")).toHaveCount(2);
     await ep3Versions

@@ -72,7 +72,7 @@ def verify(cluster, wait):
     destinations = [
         address(cluster, f"{prefix}-{suffix}", port)
         for prefix in ("suyori-core", "smoke-suyori")
-        for suffix, port in (("public", 8080), ("ops", 9090))
+        for suffix, port in (("public", 8080), ("ops", 9090), ("relay-control", 9091))
     ]
     destinations.append(address(cluster, "suyori-ops-ui", 8090))
 
@@ -97,16 +97,17 @@ def verify(cluster, wait):
         wait(f"Helm and overlay isolation for {role}", observed, timeout=42)
 
     try:
-        test("client-web", [0, 124, 0, 124, 124])
-        test("ops-ui", [124, 0, 124, 0, 124])
-        test("unrelated", [124, 124, 124, 124, 124])
+        test("client-web", [0, 124, 124, 0, 124, 124, 124])
+        test("ops-ui", [124, 0, 124, 124, 0, 124, 124])
+        test("media-relay", [124, 124, 0, 124, 124, 0, 124])
+        test("unrelated", [124, 124, 124, 124, 124, 124, 124])
         cluster.patch(
             "namespace",
             "suyori",
             {"metadata": {"labels": {"suyori.io/ops-gateway": "true"}}},
         )
         try:
-            test("ops-gateway", [124, 124, 124, 124, 0])
+            test("ops-gateway", [124, 124, 124, 124, 124, 124, 0])
         finally:
             cluster.patch(
                 "namespace",

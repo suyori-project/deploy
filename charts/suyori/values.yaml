@@ -2,15 +2,48 @@ replicaCount: 2
 
 image:
   repository: ghcr.io/suyori-project/core
-  digest: "sha256:66d3eb7fc7ccfe1763230462be29c7175001615ed1aadcef145a6beaeb489151"
+  digest: "sha256:df4ea5b259f7ea4ff1868d60ef0f8262efcc5f530fe889625c62640cb51c4f52"
   pullPolicy: IfNotPresent
 
 service:
   type: ClusterIP
   publicPort: 8080
   opsPort: 9090
+  relayControlPort: 9091
 
 existingSecret: suyori-core-secrets
+
+mediaRelay:
+  enabled: true
+  replicaCount: 2
+  image:
+    repository: ghcr.io/suyori-project/media-relay
+    digest: "sha256:3846aef90d56b88549737f457e8447338db6b83dffe7ac8ff59bfe1a94f24219"
+    pullPolicy: IfNotPresent
+  service:
+    type: ClusterIP
+    port: 8082
+  existingSecret: suyori-media-relay-secrets
+  ticketSigningKey: ticket-signing-key
+  controlAuthTokenKey: control-auth-token
+  publicBaseUrl: "/media"
+  revocation:
+    heartbeatSeconds: 15
+    stalenessWindowSeconds: 60
+    replayBufferSize: 4096
+    failClosed: true
+  autoscaling:
+    enabled: true
+    minReplicas: 2
+    maxReplicas: 8
+    targetCPUUtilizationPercentage: 75
+  resources:
+    requests:
+      cpu: 100m
+      memory: 64Mi
+    limits:
+      cpu: 1000m
+      memory: 256Mi
 
 networkPolicy:
   enabled: true
