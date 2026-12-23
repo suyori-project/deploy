@@ -184,6 +184,7 @@ metadata:
     anime:
       titles: [metadata_anilist, metadata_anidb]
       synopses: [metadata_anidb, metadata_anilist]
+      numbering: [metadata_anilist, metadata_anidb]
       episodes: [metadata_anidb, metadata_anilist]
       relations: [metadata_anilist, metadata_anidb]
       artwork: [metadata_anilist]
