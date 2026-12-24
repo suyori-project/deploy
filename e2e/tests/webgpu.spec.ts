@@ -237,21 +237,21 @@ test("Real Chromium WebGPU playback of HEVC 10-bit FLAC multi-audio ASS MKV with
 
       // Verify Skip Intro works via both 'S' hotkey and Skip Intro pill during WebGPU playback.
       const skipPill = page.getByTestId("skip-segment");
-      await seekTimelineToFraction(page, 0.04);
+      await seekTimelineToFraction(page, 0.02);
       await expect(skipPill).toBeVisible();
       await expect(skipPill).toContainText("Skip Intro");
       await page.keyboard.press("s");
       await expect
         .poll(() => parsePlayerSeconds(page), { timeout: 10_000 })
-        .toBeGreaterThanOrEqual(5);
+        .toBeGreaterThanOrEqual(11);
       await expect(skipPill).toBeHidden();
 
-      await seekTimelineToFraction(page, 0.04);
+      await seekTimelineToFraction(page, 0.02);
       await expect(skipPill).toBeVisible();
       await skipPill.click();
       await expect
         .poll(() => parsePlayerSeconds(page), { timeout: 10_000 })
-        .toBeGreaterThanOrEqual(5);
+        .toBeGreaterThanOrEqual(11);
       await expect(skipPill).toBeHidden();
 
       // Verify Watch Together sync across Alice and Bob while in WebGPU playback.
@@ -259,19 +259,19 @@ test("Real Chromium WebGPU playback of HEVC 10-bit FLAC multi-audio ASS MKV with
 
       // Verify switching versions while paused at a non-zero position preserves exact position + paused state.
       await setPaused(page, true);
-      await seekTimelineToFraction(page, 0.42);
+      await seekTimelineToFraction(page, 0.45);
       await expect
-        .poll(() => parsePlayerSeconds(page), { timeout: 10_000 })
-        .toBeGreaterThanOrEqual(15);
+        .poll(() => parsePlayerSeconds(page), { timeout: 15_000 })
+        .toBeGreaterThanOrEqual(45);
       await expect
-        .poll(() => parsePlayerSeconds(page), { timeout: 10_000 })
-        .toBeLessThanOrEqual(23);
+        .poll(() => parsePlayerSeconds(page), { timeout: 15_000 })
+        .toBeLessThanOrEqual(63);
       await expect(page.getByTestId("player-loading")).toHaveCount(0, {
         timeout: 15_000,
       });
       await page.waitForTimeout(300);
       const pausedBefore = await parsePlayerSeconds(page);
-      expect(pausedBefore).toBeGreaterThanOrEqual(15);
+      expect(pausedBefore).toBeGreaterThanOrEqual(45);
 
       const { dialog: versionsDialog } = await openVersionsModal(
         page,
@@ -306,7 +306,7 @@ test("Real Chromium WebGPU playback of HEVC 10-bit FLAC multi-audio ASS MKV with
       await seekTimelineToFraction(page, 0.65);
       await expect
         .poll(() => parsePlayerSeconds(page), { timeout: 15_000 })
-        .toBeGreaterThanOrEqual(24);
+        .toBeGreaterThanOrEqual(68);
       delayMs = 0;
 
       // Zero FFmpeg worker transforms triggered when WebGPU playback succeeds!

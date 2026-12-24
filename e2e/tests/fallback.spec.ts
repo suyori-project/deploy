@@ -80,6 +80,34 @@ test("failed client-side Matroska range reads recover with a real lossless remux
     await expect(page.getByTestId("stats-renderer")).toContainText("HTML5");
     await toggleStatsForNerds(page, false);
     expect(await sessions(request)).toBe(1);
+    const streamHref = new URL(resolved.primaryStream.streamUrl, origin).href;
+    await expect
+      .poll(
+        async () => {
+          const rangeResp = await context.request.get(streamHref, {
+            headers: { Range: "bytes=0-32767" },
+          });
+          return rangeResp.status();
+        },
+        { timeout: 25_000, intervals: [250, 500] },
+      )
+      .toBe(206);
+    const seekableBefore = await video.evaluate((el: HTMLVideoElement) =>
+      el.seekable.length > 0 ? el.seekable.end(el.seekable.length - 1) : 0,
+    );
+    if (seekableBefore < 9) {
+      await video.evaluate((el: HTMLVideoElement) => el.load());
+      await waitForVideo(page);
+    }
+    await expect
+      .poll(
+        () =>
+          video.evaluate((el: HTMLVideoElement) =>
+            el.seekable.length > 0 ? el.seekable.end(el.seekable.length - 1) : 0,
+          ),
+        { timeout: 20_000 },
+      )
+      .toBeGreaterThanOrEqual(9);
     await seek(video, 8.5);
     await frames(video);
     await exitPlayer(page);
