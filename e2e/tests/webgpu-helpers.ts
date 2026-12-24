@@ -63,6 +63,7 @@ export async function parsePlayerSeconds(page: Page): Promise<number> {
 export async function seekTimelineToFraction(page: Page, fraction: number) {
   await revealHud(page);
   const timeline = page.getByRole("slider", { name: /Seek/i });
+  await expect(timeline).toBeVisible();
   const box = await timeline.boundingBox();
   expect(box).toBeTruthy();
   await page.mouse.click(
@@ -119,6 +120,11 @@ export async function verifyWebGpuWatchTogether(
   guest.on("pageerror", () => guestPageErrors.push("uncaught exception"));
 
   try {
+    // Pause host before opening the second browser context so background tab throttling
+    // cannot starve host's SwiftShader WebGPU render loop while guest boots and joins.
+    await host.bringToFront();
+    await setPaused(host, true);
+
     await guest.goto(peerUrl, { waitUntil: "networkidle" });
     await assertSignedIn(guest, "Bob Member");
     const guestCard = guest
@@ -139,6 +145,7 @@ export async function verifyWebGpuWatchTogether(
       });
     }
 
+    await host.bringToFront();
     const hostPopover = await openWatchTogether(host);
     await hostPopover.getByTestId("room-create").click();
     await expect(hostPopover.getByTestId("room-status")).toContainText("Live");
@@ -147,22 +154,22 @@ export async function verifyWebGpuWatchTogether(
     )?.trim();
     expect(roomId).toBeTruthy();
 
+    await guest.bringToFront();
     const guestPopover = await openWatchTogether(guest);
     await guestPopover.getByTestId("room-input").fill(roomId!);
     await guestPopover.getByTestId("room-join").click();
     await expect(guestPopover.getByTestId("room-status")).toContainText("Live");
-    await expect(host.getByTestId("hud-room-pill")).toContainText(/2 watching/);
-
     await closeWatchTogether(guest);
+
+    await host.bringToFront();
+    await expect(host.getByTestId("hud-room-pill")).toContainText(/2 watching/);
     await closeWatchTogether(host);
 
-    // Host seeks to ~20s (45% of 45s) and pauses; guest syncs both position and paused state in WebGPU mode.
-    await host.bringToFront();
+    // Host seeks to ~20s (45% of 45s) while paused; guest syncs both position and paused state in WebGPU mode.
     await seekTimelineToFraction(host, 0.45);
     await expect
-      .poll(() => parsePlayerSeconds(host), { timeout: 10_000 })
+      .poll(() => parsePlayerSeconds(host), { timeout: 15_000 })
       .toBeGreaterThanOrEqual(16);
-    await setPaused(host, true);
     const hostPausedAt = await parsePlayerSeconds(host);
 
     await guest.bringToFront();
@@ -182,8 +189,8 @@ export async function verifyWebGpuWatchTogether(
       )
       .toBeLessThanOrEqual(4);
 
-    // Confirm guest has settled in paused state (not transient seek buffering) before host resumes.
-    await guest.waitForTimeout(500);
+    // Confirm guest has settled in paused state before host resumes.
+    await guest.waitForTimeout(400);
     await expect(guest.getByTestId("player-play-toggle")).toHaveAttribute(
       "aria-label",
       "Play",
