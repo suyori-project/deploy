@@ -117,7 +117,7 @@ export async function verifyWebGpuWatchTogether(
 ) {
   const peerUrl = process.env.E2E_PEER_URL || "http://client-peer:8080";
   const guestCtx = await browser.newContext({
-    viewport: { width: 1280, height: 720 },
+    viewport: { width: 960, height: 540 },
     storageState: path.join(stateDir, "bob-state.json"),
   });
   const guest = await guestCtx.newPage();
@@ -170,11 +170,11 @@ export async function verifyWebGpuWatchTogether(
     await expect(host.getByTestId("hud-room-pill")).toContainText(/2 watching/);
     await closeWatchTogether(host);
 
-    // Host seeks to ~20s (45% of 45s) while paused; guest syncs both position and paused state in WebGPU mode.
-    await seekTimelineToFraction(host, 0.45);
+    // Host seeks to ~30s (25% of 120s) while paused; guest syncs both position and paused state in WebGPU mode.
+    await seekTimelineToFraction(host, 0.25);
     await expect
       .poll(() => parsePlayerSeconds(host), { timeout: 15_000 })
-      .toBeGreaterThanOrEqual(16);
+      .toBeGreaterThanOrEqual(22);
     const hostPausedAt = await parsePlayerSeconds(host);
 
     await guest.bringToFront();
@@ -228,6 +228,7 @@ export async function verifyWebGpuWatchTogether(
     await closeWatchTogether(guest);
 
     await host.bringToFront();
+    await setPaused(host, true);
     const hostLeave = await openWatchTogether(host);
     await hostLeave.getByTestId("room-leave").click();
     await expect(hostLeave.getByTestId("room-create")).toBeVisible();
