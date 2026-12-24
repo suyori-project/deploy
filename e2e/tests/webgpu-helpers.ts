@@ -117,7 +117,7 @@ export async function verifyWebGpuWatchTogether(
 ) {
   const peerUrl = process.env.E2E_PEER_URL || "http://client-peer:8080";
   const guestCtx = await browser.newContext({
-    viewport: { width: 1280, height: 720 },
+    viewport: { width: 960, height: 540 },
     storageState: path.join(stateDir, "bob-state.json"),
   });
   const guest = await guestCtx.newPage();
