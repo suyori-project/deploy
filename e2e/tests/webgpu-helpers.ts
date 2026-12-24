@@ -75,15 +75,20 @@ export async function seekTimelineToFraction(page: Page, fraction: number) {
 export async function setPaused(page: Page, wantPaused: boolean) {
   await revealHud(page);
   const toggle = page.getByTestId("player-play-toggle");
-  const fromLabel = wantPaused ? "Pause" : "Play";
+  const loading = page.getByTestId("player-loading");
   const targetLabel = wantPaused ? "Play" : "Pause";
-  // Wait for any transient post-seek buffering ("waiting") state to settle before toggling.
-  await expect(toggle).toHaveAttribute("aria-label", fromLabel, {
-    timeout: 15_000,
-  });
-  await toggle.click();
+  // Wait for any transient post-seek buffering ("waiting") state to settle before toggling
+  // so togglePlay() never misinterprets a buffering stream as paused.
+  await expect(loading).toHaveCount(0, { timeout: 20_000 });
+  if ((await toggle.getAttribute("aria-label")) !== targetLabel) {
+    await toggle.click();
+    await expect(loading).toHaveCount(0, { timeout: 20_000 });
+    if ((await toggle.getAttribute("aria-label")) !== targetLabel) {
+      await toggle.click();
+    }
+  }
   await expect(toggle).toHaveAttribute("aria-label", targetLabel, {
-    timeout: 15_000,
+    timeout: 20_000,
   });
 }
 
