@@ -1,47 +1,38 @@
 import path from "node:path";
 import { chromium, expect, test } from "@playwright/test";
-import { frames, sessions, waitForVideo, watchErrors } from "./playback";
+import {
+  chooseCaption,
+  frames,
+  seek,
+  sessions,
+  waitForVideo,
+  watchErrors,
+} from "./playback";
 import {
   assertSignedIn,
   exitPlayer,
   openTitleDetails,
+  openVersionsModal,
   revealHud,
   toggleStatsForNerds,
 } from "./ui";
+import {
+  parsePlayerSeconds,
+  relayBytesRelayed,
+  seekTimelineToFraction,
+  setPaused,
+  verifyWebGpuWatchTogether,
+  waitForWebGpuReady,
+  workerCounts,
+} from "./webgpu-helpers";
 
 const ORIGIN = process.env.E2E_WEB_URL || "http://client-web:8080";
 const STATE_DIR = process.env.E2E_STATE_DIR || "/e2e-state";
 
-async function workerCounts(request: import("@playwright/test").APIRequestContext) {
-  const res = await request.get("http://e2e-fixtures:4101/counts");
-  expect(res.status()).toBe(200);
-  return (await res.json()) as {
-    probes: number;
-    transforms: number;
-    inspections: number;
-    previews: number;
-    stops: number;
-  };
-}
-
-async function relayBytesRelayed(request: import("@playwright/test").APIRequestContext) {
-  const res = await request.get("http://media-relay:8082/metrics");
-  expect(res.status()).toBe(200);
-  const text = await res.text();
-  let total = 0;
-  for (const line of text.split("\n")) {
-    if (line.startsWith("suyori_media_relay_bytes_relayed")) {
-      const value = Number(line.trim().split(/\s+/).at(-1));
-      if (Number.isFinite(value)) total += value;
-    }
-  }
-  return total;
-}
-
 test("Real Chromium WebGPU playback of HEVC 10-bit FLAC multi-audio ASS MKV with zero FFmpeg transforms, plus forced progressive fallback via media-relay", async ({
   request,
 }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(240_000);
 
   // Launch Chromium with WebGPU enabled (SwiftShader/Vulkan software adapter works in headless containers).
   const browser = await chromium.launch({
@@ -73,7 +64,7 @@ test("Real Chromium WebGPU playback of HEVC 10-bit FLAC multi-audio ASS MKV with
     const beforeCounts = await workerCounts(request);
     expect(await sessions(request)).toBe(0);
 
-    // 1. WebGPU happy path: real HEVC 10-bit MKV + FLAC + multi-audio + styled ASS + embedded font.
+    // 1. WebGPU happy path: representative anime MKV (HEVC 10-bit + FLAC + multi-audio + styled ASS + embedded font).
     const context = await browser.newContext({
       viewport: { width: 1280, height: 720 },
       storageState: path.join(STATE_DIR, "alice-state.json"),
@@ -88,11 +79,24 @@ test("Real Chromium WebGPU playback of HEVC 10-bit FLAC multi-audio ASS MKV with
     let delayMs = 0;
     let transientErrorsRemaining = 0;
 
+    const expectedOrigin = new URL(ORIGIN);
     page.on("request", (req) => {
       const url = req.url();
       if (url.startsWith("blob:") || url.startsWith("data:")) return;
       const parsed = new URL(url);
-      if (watchingPlayback && parsed.origin !== ORIGIN) {
+      const isSameOriginWs =
+        (parsed.protocol === "ws:" || parsed.protocol === "wss:") &&
+        parsed.host === expectedOrigin.host &&
+        parsed.pathname.startsWith("/ws/watch-together/");
+      const isMetadataArtwork =
+        req.resourceType() === "image" &&
+        parsed.pathname.startsWith("/metadata/art/");
+      if (
+        watchingPlayback &&
+        parsed.origin !== ORIGIN &&
+        !isSameOriginWs &&
+        !isMetadataArtwork
+      ) {
         externalRequests.push(url);
       }
       if (parsed.pathname.startsWith("/media/streams/")) {
@@ -111,8 +115,12 @@ test("Real Chromium WebGPU playback of HEVC 10-bit FLAC multi-audio ASS MKV with
         transientErrorsRemaining -= 1;
         await route.fulfill({
           status: 503,
-          headers: { "Retry-After": "1" },
-          body: "transient slow-network fault",
+          headers: {
+            "Retry-After": "1",
+            "Cache-Control": "no-store",
+            "Access-Control-Expose-Headers": "Retry-After",
+          },
+          body: "",
         });
         return;
       }
@@ -161,20 +169,10 @@ test("Real Chromium WebGPU playback of HEVC 10-bit FLAC multi-audio ASS MKV with
       );
       expect(resolved.primaryStream.container).toBe("mkv");
       expect(resolved.primaryStream.videoCodec).toBe("hevc");
+      expect(resolved.primaryStream.audioCodec).toBe("flac");
+      expect(resolved.alternativeOptions.length).toBeGreaterThanOrEqual(2);
 
-      const playerEl = page.getByTestId("cinema-player");
-      await expect(playerEl).toBeVisible();
-      await page.waitForFunction(
-        () => {
-          const el = document.querySelector('[data-testid="cinema-player"]');
-          return (
-            el?.getAttribute("data-engine") === "webgpu" &&
-            Boolean(el?.getAttribute("data-webgpu-route"))
-          );
-        },
-        null,
-        { timeout: 30_000 },
-      );
+      const playerEl = await waitForWebGpuReady(page);
 
       // Verify actual GPU-rendered frames advance over time (both counter and viewport pixels).
       await toggleStatsForNerds(page, true);
@@ -215,10 +213,9 @@ test("Real Chromium WebGPU playback of HEVC 10-bit FLAC multi-audio ASS MKV with
       expect(count2).toBeGreaterThan(count1);
       const shot2 = await page.screenshot();
       expect(shot1.equals(shot2)).toBe(false);
-
       await toggleStatsForNerds(page, false);
 
-      // Verify embedded ASS subtitle track + TrueType font mounts JASSUB overlay,
+      // Verify embedded complex styled ASS + TrueType font mounts JASSUB overlay,
       // and verify multi-audio track switching (Japanese FLAC -> English Opus).
       await revealHud(page);
       await page.getByTestId("player-tracks-button").click();
@@ -236,24 +233,73 @@ test("Real Chromium WebGPU playback of HEVC 10-bit FLAC multi-audio ASS MKV with
       expect(await playerEl.getAttribute("data-engine")).toBe("webgpu");
       await page.getByLabel("Close tracks").click();
 
+      // Verify Skip Intro works via both 'S' hotkey and Skip Intro pill during WebGPU playback.
+      const skipPill = page.getByTestId("skip-segment");
+      await seekTimelineToFraction(page, 0.04);
+      await expect(skipPill).toBeVisible();
+      await expect(skipPill).toContainText("Skip Intro");
+      await page.keyboard.press("s");
+      await expect
+        .poll(() => parsePlayerSeconds(page), { timeout: 10_000 })
+        .toBeGreaterThanOrEqual(5);
+      await expect(skipPill).toBeHidden();
+
+      await seekTimelineToFraction(page, 0.04);
+      await expect(skipPill).toBeVisible();
+      await skipPill.click();
+      await expect
+        .poll(() => parsePlayerSeconds(page), { timeout: 10_000 })
+        .toBeGreaterThanOrEqual(5);
+      await expect(skipPill).toBeHidden();
+
+      // Verify Watch Together sync across Alice and Bob while in WebGPU playback.
+      await verifyWebGpuWatchTogether(browser, page, STATE_DIR);
+
+      // Verify switching versions while paused at a non-zero position preserves exact position + paused state.
+      await seekTimelineToFraction(page, 0.42);
+      await expect
+        .poll(() => parsePlayerSeconds(page), { timeout: 10_000 })
+        .toBeGreaterThanOrEqual(14);
+      await setPaused(page, true);
+      await page.waitForTimeout(300);
+      const pausedBefore = await parsePlayerSeconds(page);
+      expect(pausedBefore).toBeGreaterThanOrEqual(12);
+
+      const { dialog: versionsDialog } = await openVersionsModal(
+        page,
+        page.getByTestId("player-versions-button"),
+      );
+      const versionRows = versionsDialog.getByTestId("stream-option-row");
+      await expect(versionRows).toHaveCount(2);
+      const switched = page.waitForResponse((r) =>
+        r.url().endsWith("/ResolvePlayback"),
+      );
+      await versionRows.filter({ hasText: "360p" }).first().click();
+      const switchedResp = await switched;
+      expect(switchedResp.status()).toBe(200);
+      await waitForWebGpuReady(page);
+      await page.waitForTimeout(800);
+      expect(await playerEl.getAttribute("data-engine")).toBe("webgpu");
+      await revealHud(page);
+      await expect(page.getByTestId("player-play-toggle")).toHaveAttribute(
+        "aria-label",
+        "Play",
+      );
+      const pausedAfter = await parsePlayerSeconds(page);
+      expect(Math.abs(pausedAfter - pausedBefore)).toBeLessThanOrEqual(2);
+
       // Zero page or console errors prior to intentional fault injection.
       expect(errors).toEqual([]);
 
-      // Verify seeking under simulated slow network + transient 503 recovery.
+      // Verify seeking under simulated slow network + transient 503 Retry-After recovery.
+      await setPaused(page, false);
       delayMs = 120;
       transientErrorsRemaining = 1;
-      await revealHud(page);
-      const timeline = page.getByRole("slider", { name: /Seek/i });
-      const box = await timeline.boundingBox();
-      expect(box).toBeTruthy();
-      await page.mouse.click(
-        box!.x + box!.width * 0.55,
-        box!.y + box!.height / 2,
-      );
-      await page.waitForTimeout(1200);
+      await seekTimelineToFraction(page, 0.65);
+      await expect
+        .poll(() => parsePlayerSeconds(page), { timeout: 15_000 })
+        .toBeGreaterThanOrEqual(24);
       delayMs = 0;
-      const timeReadout = await page.getByTestId("player-time").textContent();
-      expect(timeReadout ?? "").toMatch(/00:(0[5-9]|1[0-9]|2[0-5])/);
 
       // Zero FFmpeg worker transforms triggered when WebGPU playback succeeds!
       const afterWebGpuCounts = await workerCounts(request);
@@ -285,11 +331,45 @@ test("Real Chromium WebGPU playback of HEVC 10-bit FLAC multi-audio ASS MKV with
     });
     const fallbackPage = await fallbackCtx.newPage();
     const fallbackExternal: string[] = [];
+    const fallbackPageErrors: string[] = [];
     let watchingFallback = false;
+    let injectedAsset503 = 0;
+    let succeededAssets = 0;
+
+    fallbackPage.on("pageerror", () =>
+      fallbackPageErrors.push("uncaught exception"),
+    );
     fallbackPage.on("request", (req) => {
       const url = req.url();
       if (url.startsWith("blob:") || url.startsWith("data:")) return;
-      if (watchingFallback && new URL(url).origin !== ORIGIN) fallbackExternal.push(url);
+      if (watchingFallback && new URL(url).origin !== ORIGIN) {
+        fallbackExternal.push(url);
+      }
+    });
+    fallbackPage.on("response", (res) => {
+      const pathname = new URL(res.url()).pathname;
+      if (pathname.startsWith("/media/assets/") && res.status() === 200) {
+        succeededAssets += 1;
+      }
+    });
+
+    // Inject one transient 503 + Retry-After: 1 on the first /media/assets/ fetch to prove
+    // client-web retries progressive subtitle/font assets cleanly through media-relay.
+    await fallbackPage.route("**/media/assets/**", async (route) => {
+      if (injectedAsset503 === 0) {
+        injectedAsset503 += 1;
+        await route.fulfill({
+          status: 503,
+          headers: {
+            "Retry-After": "1",
+            "Cache-Control": "no-store",
+            "Access-Control-Expose-Headers": "Retry-After",
+          },
+          body: "",
+        });
+        return;
+      }
+      await route.continue();
     });
 
     try {
@@ -323,18 +403,120 @@ test("Real Chromium WebGPU playback of HEVC 10-bit FLAC multi-audio ASS MKV with
       expect(resolved.primaryStream.streamUrl.startsWith("/media/streams/")).toBe(
         true,
       );
+      const assTrack = (resolved.subtitles ?? []).find(
+        (s: { format?: string; url?: string }) => s.format === "ass",
+      );
+      expect(assTrack?.url?.startsWith("/media/assets/")).toBe(true);
+      expect(
+        (resolved.fontUrls ?? []).some((u: string) =>
+          u.startsWith("/media/assets/"),
+        ),
+      ).toBe(true);
 
       const video = await waitForVideo(fallbackPage);
+      expect(await sessions(request)).toBe(1);
       await frames(video);
-      await frames(video);
-      expect(
-        await video.evaluate((el: HTMLVideoElement) => el.currentTime),
-      ).toBeGreaterThan(1.1);
+
+      // Verify embedded ASS subtitle loads through media-relay after 503 Retry-After recovery.
+      await chooseCaption(fallbackPage, /English Styled ASS|ASS/i);
+      await expect(
+        fallbackPage.locator('[data-testid="ass-overlay"]'),
+      ).toBeVisible({ timeout: 20_000 });
+      expect(injectedAsset503).toBe(1);
+      expect(succeededAssets).toBeGreaterThanOrEqual(1);
+
+      // Verify progressive FFmpeg seeking through media-relay (including 503 Retry-After handling)
+      // and full progressive output completion with zero premature output-budget kills.
+      const streamHref = new URL(resolved.primaryStream.streamUrl, ORIGIN).href;
+      let streamRangeStatus = 0;
+      let streamTotalBytes = 0;
+      await expect
+        .poll(
+          async () => {
+            const rangeResp = await fallbackCtx.request.get(streamHref, {
+              headers: { Range: "bytes=65536-131071" },
+            });
+            streamRangeStatus = rangeResp.status();
+            if (streamRangeStatus === 503) {
+              expect(rangeResp.headers()["retry-after"]).toMatch(/^\d+$/);
+              return false;
+            }
+            if (streamRangeStatus !== 206) return false;
+            const cr = rangeResp.headers()["content-range"] ?? "";
+            const total = Number(/\/(\d+)$/.exec(cr)?.[1] ?? 0);
+            streamTotalBytes = total;
+            return total > 131_072;
+          },
+          { timeout: 30_000, intervals: [500, 1000] },
+        )
+        .toBe(true);
+      expect(streamRangeStatus).toBe(206);
+      expect(streamTotalBytes).toBeGreaterThan(131_072);
+
+      // Verify tail byte-range read through media-relay succeeds cleanly (zero premature output-budget kill).
+      const tailStart = Math.max(0, streamTotalBytes - 32_768);
+      const tailResp = await fallbackCtx.request.get(streamHref, {
+        headers: { Range: `bytes=${tailStart}-${streamTotalBytes - 1}` },
+      });
+      expect(tailResp.status()).toBe(206);
+      expect((await tailResp.body()).length).toBe(streamTotalBytes - tailStart);
+
+      // Verify in-browser seeking and continued frame decoding on the progressive FFmpeg fallback stream.
+      // If the initial progressive GET started before Content-Length was known (chunked), reload once
+      // now that the completed stream serves 206 Partial Content so Chromium exposes the seekable range.
+      const initialSeekable = await video.evaluate((el: HTMLVideoElement) =>
+        el.seekable.length > 0 ? el.seekable.end(el.seekable.length - 1) : 0,
+      );
+      if (initialSeekable < 6) {
+        await video.evaluate((el: HTMLVideoElement) => {
+          el.load();
+        });
+        await waitForVideo(fallbackPage);
+      }
+      await video.evaluate(async (el: HTMLVideoElement) => {
+        el.muted = true;
+        await el.play();
+      });
+      await expect
+        .poll(
+          () =>
+            video.evaluate((el: HTMLVideoElement) => {
+              const s =
+                el.seekable.length > 0
+                  ? el.seekable.end(el.seekable.length - 1)
+                  : 0;
+              const b =
+                el.buffered.length > 0
+                  ? el.buffered.end(el.buffered.length - 1)
+                  : 0;
+              return Math.max(s, b);
+            }),
+          { timeout: 25_000 },
+        )
+        .toBeGreaterThanOrEqual(10);
+      const seekableEnd = await video.evaluate((el: HTMLVideoElement) =>
+        el.seekable.length > 0 ? el.seekable.end(el.seekable.length - 1) : 0,
+      );
+      if (seekableEnd >= 6) {
+        const seekTarget = Math.min(22, Math.max(4, Math.floor(seekableEnd - 1.5)));
+        await seek(video, seekTarget);
+        await frames(video);
+        expect(
+          await video.evaluate((el: HTMLVideoElement) => el.currentTime),
+        ).toBeGreaterThan(seekTarget + 0.4);
+      } else {
+        await frames(video);
+        expect(
+          await video.evaluate((el: HTMLVideoElement) => el.currentTime),
+        ).toBeGreaterThan(1.1);
+      }
+      expect(await sessions(request)).toBe(1);
 
       const afterFallback = await workerCounts(request);
       expect(afterFallback.transforms).toBe(beforeFallback.transforms + 1);
       expect(await relayBytesRelayed(request)).toBeGreaterThan(relayBytesBefore);
       expect(fallbackExternal).toEqual([]);
+      expect(fallbackPageErrors).toEqual([]);
 
       await exitPlayer(fallbackPage);
       await expect.poll(() => sessions(request)).toBe(0);

@@ -1,6 +1,85 @@
 """Check Service selectors, named ports and proxy DNS in rendered manifests."""
 
+import re
 from typing import Any
+
+DEFAULT_WORKER_MAX_OUTPUT_BYTES = 8 * 1024 * 1024 * 1024
+RECOMMENDED_MIN_WORKER_OUTPUT_BYTES = 1024 * 1024 * 1024
+DEFAULT_WORKER_MAX_SESSIONS = 4
+
+_K8S_QUANTITY_RE = re.compile(r"^([0-9]+)(Ki|Mi|Gi|Ti|K|M|G|T)?$")
+_K8S_UNITS = {
+    None: 1,
+    "Ki": 1024,
+    "Mi": 1024**2,
+    "Gi": 1024**3,
+    "Ti": 1024**4,
+    "K": 1000,
+    "M": 1000**2,
+    "G": 1000**3,
+    "T": 1000**4,
+}
+
+
+def _parse_k8s_quantity_bytes(raw: Any) -> int | None:
+    if isinstance(raw, int) and not isinstance(raw, bool):
+        return raw
+    match = _K8S_QUANTITY_RE.fullmatch(str(raw or "").strip())
+    if not match:
+        return None
+    return int(match.group(1)) * _K8S_UNITS[match.group(2)]
+
+
+def _parse_positive_int(raw: Any) -> int | None:
+    try:
+        value = int(str(raw).strip())
+    except (TypeError, ValueError):
+        return None
+    return value if value > 0 else None
+
+
+def _check_worker_budgets(
+    label: str,
+    env: dict[str, Any],
+    volumes: list[dict[str, Any]] | None = None,
+) -> list[str]:
+    failures: list[str] = []
+    raw_output = env.get("SUYORI_WORKER_MAX_OUTPUT_BYTES")
+    if raw_output is not None:
+        max_output_bytes = _parse_positive_int(raw_output)
+        if max_output_bytes is None or max_output_bytes < RECOMMENDED_MIN_WORKER_OUTPUT_BYTES:
+            failures.append(
+                f"{label}: worker-ffmpeg SUYORI_WORKER_MAX_OUTPUT_BYTES must be >= "
+                f"{RECOMMENDED_MIN_WORKER_OUTPUT_BYTES} bytes (1 GiB) to avoid killing full-length episodes"
+            )
+    else:
+        max_output_bytes = DEFAULT_WORKER_MAX_OUTPUT_BYTES
+
+    raw_sessions = env.get("SUYORI_WORKER_MAX_SESSIONS")
+    if raw_sessions is not None:
+        max_sessions = _parse_positive_int(raw_sessions)
+        if max_sessions is None:
+            failures.append(
+                f"{label}: worker-ffmpeg SUYORI_WORKER_MAX_SESSIONS must be a positive integer"
+            )
+    else:
+        max_sessions = DEFAULT_WORKER_MAX_SESSIONS
+
+    if volumes and max_output_bytes is not None and max_sessions is not None:
+        required_scratch = max_output_bytes * max_sessions
+        for vol in volumes:
+            if vol.get("name") != "work-dir":
+                continue
+            size_limit = (vol.get("emptyDir") or {}).get("sizeLimit")
+            if size_limit is None:
+                continue
+            limit_bytes = _parse_k8s_quantity_bytes(size_limit)
+            if limit_bytes is None or limit_bytes < required_scratch:
+                failures.append(
+                    f"{label}: worker-ffmpeg work-dir emptyDir.sizeLimit ({size_limit}) "
+                    f"must be >= max_output_bytes * max_sessions ({required_scratch} bytes)"
+                )
+    return failures
 
 PROXIES = {
     "client-web": {
@@ -102,6 +181,13 @@ def check_services(resources: list[dict[str, Any]]) -> list[str]:
                     failures.append(
                         "worker-ffmpeg SUYORI_MEDIA_RELAY_ORIGIN must resolve to the suyori-media-relay Service origin"
                     )
+                failures.extend(
+                    _check_worker_budgets(
+                        f"{namespace}/worker-ffmpeg",
+                        env,
+                        pod["spec"].get("volumes", []),
+                    )
+                )
             if cname == "media-relay":
                 control_endpoints = {
                     f"http://{host}"
@@ -212,6 +298,7 @@ def check_compose_proxies(label: str, services: dict[str, Any]) -> list[str]:
             failures.append(
                 f"{label}: worker-ffmpeg must set SUYORI_MEDIA_RELAY_ORIGIN to the internal media-relay origin"
             )
+        failures.extend(_check_worker_budgets(label, wenv))
     for name in ("client-web", "client-peer", "ops-ui"):
         if name == "client-peer" and name not in services:
             continue

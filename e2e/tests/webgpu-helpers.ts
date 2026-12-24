@@ -1,0 +1,230 @@
+import path from "node:path";
+import {
+  expect,
+  type APIRequestContext,
+  type Browser,
+  type Page,
+} from "@playwright/test";
+import { assertSignedIn, exitPlayer, openTitleDetails, revealHud } from "./ui";
+
+export async function workerCounts(request: APIRequestContext) {
+  const res = await request.get("http://e2e-fixtures:4101/counts");
+  expect(res.status()).toBe(200);
+  return (await res.json()) as {
+    probes: number;
+    transforms: number;
+    inspections: number;
+    previews: number;
+    stops: number;
+  };
+}
+
+export async function relayBytesRelayed(request: APIRequestContext) {
+  const res = await request.get("http://media-relay:8082/metrics");
+  expect(res.status()).toBe(200);
+  const text = await res.text();
+  let total = 0;
+  for (const line of text.split("\n")) {
+    if (line.startsWith("suyori_media_relay_bytes_relayed")) {
+      const value = Number(line.trim().split(/\s+/).at(-1));
+      if (Number.isFinite(value)) total += value;
+    }
+  }
+  return total;
+}
+
+export async function waitForWebGpuReady(page: Page, timeout = 30_000) {
+  const playerEl = page.getByTestId("cinema-player");
+  await expect(playerEl).toBeVisible();
+  await page.waitForFunction(
+    () => {
+      const el = document.querySelector('[data-testid="cinema-player"]');
+      return (
+        el?.getAttribute("data-engine") === "webgpu" &&
+        Boolean(el?.getAttribute("data-webgpu-route"))
+      );
+    },
+    null,
+    { timeout },
+  );
+  return playerEl;
+}
+
+export async function parsePlayerSeconds(page: Page): Promise<number> {
+  const text = (await page.getByTestId("player-time").textContent()) ?? "";
+  const match = /(\d+):(\d{2})(?::(\d{2}))?/.exec(text);
+  if (!match) return Number.NaN;
+  if (match[3] !== undefined) {
+    return Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]);
+  }
+  return Number(match[1]) * 60 + Number(match[2]);
+}
+
+export async function seekTimelineToFraction(page: Page, fraction: number) {
+  await revealHud(page);
+  const timeline = page.getByRole("slider", { name: /Seek/i });
+  const box = await timeline.boundingBox();
+  expect(box).toBeTruthy();
+  await page.mouse.click(
+    box!.x + box!.width * fraction,
+    box!.y + box!.height / 2,
+  );
+}
+
+export async function setPaused(page: Page, wantPaused: boolean) {
+  await revealHud(page);
+  const toggle = page.getByTestId("player-play-toggle");
+  const fromLabel = wantPaused ? "Pause" : "Play";
+  const targetLabel = wantPaused ? "Play" : "Pause";
+  // Wait for any transient post-seek buffering ("waiting") state to settle before toggling.
+  await expect(toggle).toHaveAttribute("aria-label", fromLabel, {
+    timeout: 15_000,
+  });
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-label", targetLabel, {
+    timeout: 15_000,
+  });
+}
+
+async function openWatchTogether(page: Page) {
+  await revealHud(page);
+  const popover = page.getByTestId("watch-together-popover");
+  if (!(await popover.isVisible())) {
+    await page.getByTestId("player-wt-button").click();
+    await expect(popover).toBeVisible();
+  }
+  return popover;
+}
+
+async function closeWatchTogether(page: Page) {
+  const popover = page.getByTestId("watch-together-popover");
+  if (await popover.isVisible()) {
+    await popover.getByRole("button", { name: "Close Watch Together" }).click();
+    await expect(popover).toHaveCount(0);
+  }
+}
+
+export async function verifyWebGpuWatchTogether(
+  browser: Browser,
+  host: Page,
+  stateDir: string,
+) {
+  const peerUrl = process.env.E2E_PEER_URL || "http://client-peer:8080";
+  const guestCtx = await browser.newContext({
+    viewport: { width: 1280, height: 720 },
+    storageState: path.join(stateDir, "bob-state.json"),
+  });
+  const guest = await guestCtx.newPage();
+  const guestPageErrors: string[] = [];
+  guest.on("pageerror", () => guestPageErrors.push("uncaught exception"));
+
+  try {
+    await guest.goto(peerUrl, { waitUntil: "networkidle" });
+    await assertSignedIn(guest, "Bob Member");
+    const guestCard = guest
+      .getByTestId("media-card")
+      .filter({ hasText: "Frieren: Beyond Journey's End" })
+      .first();
+    await openTitleDetails(guest, guestCard);
+    await guest.getByTestId("detail-play-button").click();
+    await waitForWebGpuReady(guest);
+
+    const received = [0, 0];
+    for (const [index, p] of [host, guest].entries()) {
+      p.on("websocket", (ws) => {
+        if (!new URL(ws.url()).pathname.startsWith("/ws/watch-together/")) return;
+        ws.on("framereceived", () => {
+          received[index] += 1;
+        });
+      });
+    }
+
+    const hostPopover = await openWatchTogether(host);
+    await hostPopover.getByTestId("room-create").click();
+    await expect(hostPopover.getByTestId("room-status")).toContainText("Live");
+    const roomId = (
+      await hostPopover.getByTestId("room-id").textContent()
+    )?.trim();
+    expect(roomId).toBeTruthy();
+
+    const guestPopover = await openWatchTogether(guest);
+    await guestPopover.getByTestId("room-input").fill(roomId!);
+    await guestPopover.getByTestId("room-join").click();
+    await expect(guestPopover.getByTestId("room-status")).toContainText("Live");
+    await expect(host.getByTestId("hud-room-pill")).toContainText(/2 watching/);
+
+    await closeWatchTogether(guest);
+    await closeWatchTogether(host);
+
+    // Host seeks to ~20s (45% of 45s) and pauses; guest syncs both position and paused state in WebGPU mode.
+    await host.bringToFront();
+    await seekTimelineToFraction(host, 0.45);
+    await expect
+      .poll(() => parsePlayerSeconds(host), { timeout: 10_000 })
+      .toBeGreaterThanOrEqual(16);
+    await setPaused(host, true);
+    const hostPausedAt = await parsePlayerSeconds(host);
+
+    await guest.bringToFront();
+    await expect(guest.getByTestId("player-play-toggle")).toHaveAttribute(
+      "aria-label",
+      "Play",
+      { timeout: 15_000 },
+    );
+    await expect
+      .poll(
+        async () => {
+          await revealHud(guest);
+          const guestPos = await parsePlayerSeconds(guest);
+          return Math.abs(guestPos - hostPausedAt);
+        },
+        { timeout: 15_000 },
+      )
+      .toBeLessThanOrEqual(4);
+
+    // Confirm guest has settled in paused state (not transient seek buffering) before host resumes.
+    await guest.waitForTimeout(500);
+    await expect(guest.getByTestId("player-play-toggle")).toHaveAttribute(
+      "aria-label",
+      "Play",
+      { timeout: 10_000 },
+    );
+
+    // Host resumes; guest resumes and advances in sync with host in WebGPU mode.
+    await host.bringToFront();
+    await setPaused(host, false);
+    await guest.bringToFront();
+    await expect
+      .poll(
+        async () => {
+          await revealHud(guest);
+          return parsePlayerSeconds(guest);
+        },
+        { timeout: 15_000 },
+      )
+      .toBeGreaterThanOrEqual(hostPausedAt + 2);
+    expect(await guest.getByTestId("cinema-player").getAttribute("data-engine")).toBe(
+      "webgpu",
+    );
+    expect(received[0]).toBeGreaterThanOrEqual(2);
+    expect(received[1]).toBeGreaterThanOrEqual(2);
+    expect(guestPageErrors).toEqual([]);
+
+    const guestLeave = await openWatchTogether(guest);
+    await guestLeave.getByTestId("room-leave").click();
+    await expect(guestLeave.getByTestId("room-create")).toBeVisible();
+    await closeWatchTogether(guest);
+
+    await host.bringToFront();
+    const hostLeave = await openWatchTogether(host);
+    await hostLeave.getByTestId("room-leave").click();
+    await expect(hostLeave.getByTestId("room-create")).toBeVisible();
+    await closeWatchTogether(host);
+
+    await guest.bringToFront();
+    await exitPlayer(guest);
+    await host.bringToFront();
+  } finally {
+    await guestCtx.close();
+  }
+}

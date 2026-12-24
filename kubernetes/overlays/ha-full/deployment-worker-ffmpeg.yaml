@@ -30,7 +30,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: worker-ffmpeg
-          image: ghcr.io/suyori-project/worker-ffmpeg@sha256:4e5f4a183e41bf02b98b45b1b5a668df98a149792de98af38dbe6c93c3fba8e1
+          image: ghcr.io/suyori-project/worker-ffmpeg@sha256:a65ed15a5fe472244cceec7ef1fb4f53f336fe482bc26d3e0133e39211d4d274
           env:
             - name: SUYORI_LISTEN_ADDR
               value: "0.0.0.0:8081"
@@ -39,7 +39,7 @@ spec:
             - name: SUYORI_MEDIA_RELAY_ORIGIN
               value: "http://suyori-media-relay.suyori.svc.cluster.local:8082"
             - name: SUYORI_WORKER_MAX_OUTPUT_BYTES
-              value: "402653184"
+              value: "8589934592"
             - name: SUYORI_WORKER_HW_ACCEL
               value: "none"
             - name: SUYORI_WORKER_MAX_SESSIONS
@@ -85,7 +85,7 @@ spec:
       volumes:
         - name: work-dir
           emptyDir:
-            sizeLimit: 2Gi
+            sizeLimit: 32Gi
 ---
 apiVersion: v1
 kind: Service

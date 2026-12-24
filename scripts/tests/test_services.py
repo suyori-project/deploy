@@ -77,3 +77,42 @@ class ServiceBindingsTest(unittest.TestCase):
         ):
             with self.subTest(plugins=plugins):
                 self.assertTrue(check_worker({"plugins": plugins}, "suyori", overlay))
+
+    def test_worker_output_and_scratch_budgets_enforced(self):
+        path = ROOT / "kubernetes/overlays/ha-full/deployment-worker-ffmpeg.yaml"
+        overlay = [*self.docs, *yaml.safe_load_all(path.read_text())]
+        self.assertEqual(check_services(overlay), [])
+
+        worker = next(
+            doc
+            for doc in overlay
+            if doc["kind"] == "Deployment"
+            and doc["metadata"]["name"] == "suyori-worker-ffmpeg"
+        )
+        env = worker["spec"]["template"]["spec"]["containers"][0]["env"]
+        output_entry = next(
+            item for item in env if item["name"] == "SUYORI_WORKER_MAX_OUTPUT_BYTES"
+        )
+        vol = next(
+            v
+            for v in worker["spec"]["template"]["spec"]["volumes"]
+            if v["name"] == "work-dir"
+        )
+
+        vol["emptyDir"]["sizeLimit"] = "2Gi"
+        self.assertIn("sizeLimit", " ".join(check_services(overlay)))
+        vol["emptyDir"]["sizeLimit"] = "32Gi"
+
+        output_entry["value"] = "402653184"
+        self.assertIn("SUYORI_WORKER_MAX_OUTPUT_BYTES", " ".join(check_services(overlay)))
+
+    def test_compose_rejects_low_worker_output_budget(self):
+        services = yaml.safe_load(
+            (ROOT / "e2e/docker-compose.e2e.yml").read_text()
+        )["services"]
+        self.assertEqual(check_compose_proxies("e2e", services), [])
+        services["worker-ffmpeg"]["environment"]["SUYORI_WORKER_MAX_OUTPUT_BYTES"] = "16777216"
+        self.assertIn(
+            "SUYORI_WORKER_MAX_OUTPUT_BYTES",
+            " ".join(check_compose_proxies("e2e", services)),
+        )

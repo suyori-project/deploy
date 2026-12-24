@@ -8,7 +8,7 @@ metadata:
   namespace: suyori
 spec:
   replicas: 2
-  image: ghcr.io/suyori-project/core@sha256:df4ea5b259f7ea4ff1868d60ef0f8262efcc5f530fe889625c62640cb51c4f52
+  image: ghcr.io/suyori-project/core@sha256:5ef0ef95b53e2fb23de415e41232609a4e52923fc5bdefc5b2c7a6a6746616f7
   ha_mode: true
   public_port: 8080
   ops_port: 9090
@@ -22,7 +22,7 @@ spec:
     token_encryption_key: token-kek
     session_signing_key: session-signing-key
   media_relay:
-    image: ghcr.io/suyori-project/media-relay@sha256:3846aef90d56b88549737f457e8447338db6b83dffe7ac8ff59bfe1a94f24219
+    image: ghcr.io/suyori-project/media-relay@sha256:4d858e8af85469e02eaef6e7cbc81042140a6961a35a0484e94180c1009cacce
     replicas: 2
     port: 8082
     control_port: 9091
@@ -76,7 +76,7 @@ spec:
   categories:
     - playback_transform
   enabled: true
-  timeout_ms: 15000
+  timeout_ms: 120000
 ---
 apiVersion: suyori.io/v1alpha1
 kind: SuyoriCatalog
