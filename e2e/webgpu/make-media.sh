@@ -16,12 +16,16 @@ WrapStyle: 0
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Default,DejaVu Sans,22,&H0000FFFF,&H000000FF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,2,1,2,10,10,12,1
+Style: Default,DejaVu Sans,20,&H0000FFFF,&H000000FF,&H00000000,&H80000000,-1,0,0,0,100,100,0,0,1,2,1,2,10,10,12,1
+Style: Sign,DejaVu Sans,16,&H00FF00FF,&H000000FF,&H00101010,&H80000000,-1,0,0,0,100,100,0,0,1,2,0,8,10,10,10,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
-Dialogue: 0,0:00:00.00,0:00:15.00,Default,,0,0,0,,{\an8\c&HFF00FF&}Suyori WebGPU ASS Line 1
-Dialogue: 0,0:00:15.00,0:00:30.00,Default,,0,0,0,,{\i1}Suyori WebGPU ASS Line 2
+Dialogue: 1,0:00:00.00,0:00:12.00,Sign,,0,0,0,,{\an8\pos(160,20)\fad(150,150)\c&HFF00FF&}Episode 1: Opening Title
+Dialogue: 0,0:00:00.00,0:00:15.00,Default,,0,0,0,,{\b1}Suyori WebGPU ASS Dialogue 1
+Dialogue: 1,0:00:12.00,0:00:36.00,Sign,,0,0,0,,{\an8\c&HFF00FF&\bord2}Main Arc — Typeset Sign
+Dialogue: 0,0:00:15.00,0:00:36.00,Default,,0,0,0,,{\i1}Suyori WebGPU ASS Dialogue 2
+Dialogue: 0,0:00:36.00,0:00:45.00,Default,,0,0,0,,{\fad(100,200)}Suyori WebGPU ASS Ending
 ASS
 
 cat > "$out/../chapters.ffmeta" <<'META'
@@ -34,14 +38,20 @@ title=Opening
 [CHAPTER]
 TIMEBASE=1/1000
 START=12000
-END=30000
+END=36000
 title=Main Part
+[CHAPTER]
+TIMEBASE=1/1000
+START=36000
+END=45000
+title=Ending
 META
 
+# Primary version: 720p-tagged BD HEVC 10-bit + FLAC/Opus dual-audio + complex styled ASS + embedded font + 3 chapters.
 ffmpeg -nostdin -loglevel error -y \
-  -f lavfi -i 'testsrc2=size=320x180:rate=15:duration=30' \
-  -f lavfi -i 'sine=frequency=440:sample_rate=48000:duration=30' \
-  -f lavfi -i 'sine=frequency=660:sample_rate=48000:duration=30' \
+  -f lavfi -i 'testsrc2=size=320x180:rate=15:duration=45' \
+  -f lavfi -i 'sine=frequency=440:sample_rate=48000:duration=45' \
+  -f lavfi -i 'sine=frequency=660:sample_rate=48000:duration=45' \
   -i "$out/../styled.ass" \
   -i "$out/../chapters.ffmeta" \
   -map 0:v:0 -map 1:a:0 -map 2:a:0 -map 3:s:0 -map_metadata 4 \
@@ -51,7 +61,24 @@ ffmpeg -nostdin -loglevel error -y \
   -c:a:1 libopus -ac:a:1 2 -b:a:1 64k -metadata:s:a:1 language=eng -metadata:s:a:1 "title=English Opus" \
   -c:s ass -metadata:s:s:0 language=eng -metadata:s:s:0 "title=English Styled ASS" \
   -attach "$font" -metadata:s:t:0 mimetype=font/ttf -metadata:s:t:0 filename=DejaVuSans.ttf \
-  "$out/frieren_154587_e01_360p_hevc10_flac.mkv"
+  "$out/frieren_154587_e01_720p_bd_hevc10_flac_dual_audio.mkv"
+
+# Alternate version: 360p-tagged HEVC 10-bit + Opus audio + same styled ASS + embedded font + chapters
+# for verifying paused mid-episode version switching during WebGPU playback.
+ffmpeg -nostdin -loglevel error -y \
+  -f lavfi -i 'testsrc2=size=256x144:rate=15:duration=45' \
+  -f lavfi -i 'sine=frequency=520:sample_rate=48000:duration=45' \
+  -i "$out/../styled.ass" \
+  -i "$out/../chapters.ffmeta" \
+  -map 0:v:0 -map 1:a:0 -map 2:s:0 -map_metadata 3 \
+  -c:v libx265 -pix_fmt yuv420p10le -profile:v main10 -preset ultrafast \
+  -x265-params 'log-level=error:keyint=15:min-keyint=15' \
+  -c:a:0 libopus -ac:a:0 2 -b:a:0 64k -metadata:s:a:0 language=jpn -metadata:s:a:0 "title=Japanese Opus" -disposition:a:0 default \
+  -c:s ass -metadata:s:s:0 language=eng -metadata:s:s:0 "title=English Styled ASS" \
+  -attach "$font" -metadata:s:t:0 mimetype=font/ttf -metadata:s:t:0 filename=DejaVuSans.ttf \
+  "$out/frieren_154587_e01_360p_hevc10_opus.mkv"
 
 ffprobe -v error -show_entries stream=codec_name,pix_fmt:chapter=start_time,end_time -of compact \
-  "$out/frieren_154587_e01_360p_hevc10_flac.mkv"
+  "$out/frieren_154587_e01_720p_bd_hevc10_flac_dual_audio.mkv"
+ffprobe -v error -show_entries stream=codec_name,pix_fmt:chapter=start_time,end_time -of compact \
+  "$out/frieren_154587_e01_360p_hevc10_opus.mkv"

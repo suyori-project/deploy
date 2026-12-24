@@ -30,7 +30,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: media-relay
-          image: ghcr.io/suyori-project/media-relay@sha256:3846aef90d56b88549737f457e8447338db6b83dffe7ac8ff59bfe1a94f24219
+          image: ghcr.io/suyori-project/media-relay@sha256:4d858e8af85469e02eaef6e7cbc81042140a6961a35a0484e94180c1009cacce
           env:
             - name: SUYORI_MEDIA_RELAY_LISTEN
               value: "0.0.0.0:8082"

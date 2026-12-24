@@ -1,6 +1,6 @@
 apiVersion: suyori.io/v1
 kind: ReleaseBillOfMaterials
-release_train: "1.1.0"
+release_train: "1.1.1"
 contract_version: "v1"
 
 components:
@@ -56,18 +56,18 @@ components:
   # Core server, clients, diagnostics, bridges, worker, operator, and tooling
   - name: core
     repository: https://github.com/suyori-project/core
-    commit: 31c891b9b310e8fe3e0442e32e8982ceabbb81c6
-    image: ghcr.io/suyori-project/core@sha256:df4ea5b259f7ea4ff1868d60ef0f8262efcc5f530fe889625c62640cb51c4f52
-    version: "1.1.0"
+    commit: 5e31480f1f9275669a39050cc712a8d50809c054
+    image: ghcr.io/suyori-project/core@sha256:5ef0ef95b53e2fb23de415e41232609a4e52923fc5bdefc5b2c7a6a6746616f7
+    version: "1.1.1"
     contract_version: "v1"
     license_spdx: "AGPL-3.0-or-later"
     category: server
 
   - name: media-relay
     repository: https://github.com/suyori-project/media-relay
-    commit: c2aad11e493f09d5878cace7e5cf1e3981cf92db
-    image: ghcr.io/suyori-project/media-relay@sha256:3846aef90d56b88549737f457e8447338db6b83dffe7ac8ff59bfe1a94f24219
-    version: "1.1.0"
+    commit: a2dcfccc30937a3540435973a5a2c99931ec8573
+    image: ghcr.io/suyori-project/media-relay@sha256:4d858e8af85469e02eaef6e7cbc81042140a6961a35a0484e94180c1009cacce
+    version: "1.1.1"
     contract_version: "v1"
     license_spdx: "AGPL-3.0-or-later"
     category: server
@@ -82,9 +82,9 @@ components:
 
   - name: client-web
     repository: https://github.com/suyori-project/client-web
-    commit: 139dec6ab3ced0ba2ea1e6c0f48e6c89dc19fb3f
-    image: ghcr.io/suyori-project/client-web@sha256:9caeb5107fb588b877c8b7da314f3e9cbbb2c2be2a341e83ee46001ee562accb
-    version: "1.1.0"
+    commit: b27cae30f029c8bba53030eecda8ba6c7607c02a
+    image: ghcr.io/suyori-project/client-web@sha256:acddc4267f4184c7a078c560c3c6b3efa3157aa18e5da2d4c7b1e18da441ba68
+    version: "1.1.1"
     contract_version: "v1"
     license_spdx: "AGPL-3.0-or-later"
     category: client
@@ -124,7 +124,7 @@ components:
 
   - name: deploy
     repository: https://github.com/suyori-project/deploy
-    version: "1.1.0"
+    version: "1.1.1"
     contract_version: "v1"
     license_spdx: "Apache-2.0"
     category: deploy
@@ -140,9 +140,9 @@ components:
 
   - name: worker-ffmpeg
     repository: https://github.com/suyori-project/worker-ffmpeg
-    commit: a92ba77f9ec4b4a34d81df082cdca16cfb3963e6
-    image: ghcr.io/suyori-project/worker-ffmpeg@sha256:4e5f4a183e41bf02b98b45b1b5a668df98a149792de98af38dbe6c93c3fba8e1
-    version: "1.1.0"
+    commit: 24b724e9fba6af439c715982fcf516ccd6fa486b
+    image: ghcr.io/suyori-project/worker-ffmpeg@sha256:a65ed15a5fe472244cceec7ef1fb4f53f336fe482bc26d3e0133e39211d4d274
+    version: "1.1.1"
     contract_version: "v1"
     license_spdx: "AGPL-3.0-or-later"
     category: plugin-playback-transform

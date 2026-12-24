@@ -1,7 +1,7 @@
 # Suyori deployments
 
 Choose a [Compose stack](#compose), a [Kustomize base or Helm chart](#kubernetes), or the [isolated browser, SDK, and native tests](#verification).
-The [v1.1.0 release bill of materials](./bom/v1.1.0.yaml) (also tracked at [bom/v1.yaml](./bom/v1.yaml)) records the frozen source revisions, licenses, and immutable OCI image digests used by these deployments. See the [operator documentation](https://github.com/suyori-project/docs) for deployment and configuration guidance.
+The [v1.1.1 release bill of materials](./bom/v1.1.1.yaml) (also tracked at [bom/v1.yaml](./bom/v1.yaml)) records the frozen source revisions, licenses, and immutable OCI image digests used by these deployments. See the [operator documentation](https://github.com/suyori-project/docs) for deployment and configuration guidance.
 
 ## Compose
 
@@ -63,7 +63,7 @@ python3 -m unittest discover -s scripts/tests -v
 bash scripts/render.sh
 ```
 
-Use `python3 scripts/verify_bom.py --bom bom/v1.1.0.yaml --check-remote` for GitHub commit lookups and transitive pin checks, and `python3 scripts/verify_images.py --bom bom/v1.1.0.yaml` with Skopeo and the GitHub CLI for anonymous GHCR manifest digest, platform, and SLSA build provenance checks. The rendering check uses Helm 3, kubectl and kubeconform with strict Kubernetes 1.36.4 schemas. See [the CI installer](./scripts/ci-tools.sh) for tested versions.
+Use `python3 scripts/verify_bom.py --bom bom/v1.1.1.yaml --check-remote` for GitHub commit lookups and transitive pin checks, and `python3 scripts/verify_images.py --bom bom/v1.1.1.yaml` with Skopeo and the GitHub CLI for anonymous GHCR manifest digest, platform, and SLSA build provenance checks. The rendering check uses Helm 3, kubectl and kubeconform with strict Kubernetes 1.36.4 schemas. See [the CI installer](./scripts/ci-tools.sh) for tested versions.
 
 ### Cluster and restore checks
 

@@ -39,3 +39,5 @@ jobs:
         run: |
           python3 scripts/verify_bom.py --check-remote
           python3 scripts/verify_images.py --bom bom/v1.0.0.yaml
+          python3 scripts/verify_images.py --bom bom/v1.1.0.yaml
+          python3 scripts/verify_images.py --bom bom/v1.1.1.yaml
