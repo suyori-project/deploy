@@ -1,7 +1,7 @@
 name: suyori-ha-postgres
 
 x-core-common: &core-common
-  image: ghcr.io/suyori-project/core@sha256:5ef0ef95b53e2fb23de415e41232609a4e52923fc5bdefc5b2c7a6a6746616f7
+  image: ghcr.io/suyori-project/core@sha256:8ba4a2fcfd3738251a0415bfadf4efc7a3564780e62a21289bcd1d11bc5ed92d
   restart: unless-stopped
   command: ["--config", "/etc/suyori/server.yaml"]
   depends_on:
@@ -115,7 +115,7 @@ services:
     <<: *media-relay-common
 
   client-web:
-    image: ghcr.io/suyori-project/client-web@sha256:acddc4267f4184c7a078c560c3c6b3efa3157aa18e5da2d4c7b1e18da441ba68
+    image: ghcr.io/suyori-project/client-web@sha256:1b9acf64b49cbf4e5255ddd09cfd66d5da035c4af11a87811dba3a4d21ca99a6
     restart: unless-stopped
     depends_on:
       - core-1

@@ -8,7 +8,7 @@ metadata:
   namespace: suyori
 spec:
   replicas: 2
-  image: ghcr.io/suyori-project/core@sha256:5ef0ef95b53e2fb23de415e41232609a4e52923fc5bdefc5b2c7a6a6746616f7
+  image: ghcr.io/suyori-project/core@sha256:8ba4a2fcfd3738251a0415bfadf4efc7a3564780e62a21289bcd1d11bc5ed92d
   ha_mode: true
   public_port: 8080
   ops_port: 9090

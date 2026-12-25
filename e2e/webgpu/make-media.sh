@@ -80,7 +80,44 @@ ffmpeg -nostdin -loglevel error -y \
   -attach "$font" -metadata:s:t:0 mimetype=font/ttf -metadata:s:t:0 filename=DejaVuSans.ttf \
   "$out/frieren_154587_e01_360p_hevc10_opus.mkv"
 
+# Episode 2 fixtures for worker-ffmpeg over-budget embedded font handling and Core FallbackTrace
+# propagation: 1080p BD candidate attaches 2 TrueType fonts (exceeds SUYORI_WORKER_MAX_FONTS=1),
+# while 720p fallback candidate attaches 1 TrueType font (within budget).
+font_alt="${FONT_ALT_PATH:-$(fc-match -f '%{file}' 'DejaVu Sans:bold')}"
+if [ ! -r "$font_alt" ]; then
+  font_alt="$font"
+fi
+
+ffmpeg -nostdin -loglevel error -y \
+  -f lavfi -i 'testsrc=size=160x90:rate=5:duration=8' \
+  -f lavfi -i 'sine=frequency=440:sample_rate=48000:duration=8' \
+  -i "$out/../styled.ass" \
+  -map 0:v:0 -map 1:a:0 -map 2:s:0 \
+  -c:v libx265 -pix_fmt yuv420p10le -profile:v main10 -preset ultrafast \
+  -x265-params 'log-level=error:keyint=5:min-keyint=5:bframes=0' \
+  -c:a:0 flac -ac:a:0 2 -metadata:s:a:0 language=jpn -metadata:s:a:0 "title=Japanese FLAC" -disposition:a:0 default \
+  -c:s ass -metadata:s:s:0 language=eng -metadata:s:s:0 "title=English Styled ASS" \
+  -attach "$font" -metadata:s:t:0 mimetype=font/ttf -metadata:s:t:0 filename=DejaVuSans.ttf \
+  -attach "$font_alt" -metadata:s:t:1 mimetype=font/ttf -metadata:s:t:1 filename=DejaVuSansAlt.ttf \
+  "$out/frieren_154587_e02_1080p_bd_hevc10_2fonts.mkv"
+
+ffmpeg -nostdin -loglevel error -y \
+  -f lavfi -i 'testsrc=size=160x90:rate=5:duration=8' \
+  -f lavfi -i 'sine=frequency=440:sample_rate=48000:duration=8' \
+  -i "$out/../styled.ass" \
+  -map 0:v:0 -map 1:a:0 -map 2:s:0 \
+  -c:v libx265 -pix_fmt yuv420p10le -profile:v main10 -preset ultrafast \
+  -x265-params 'log-level=error:keyint=5:min-keyint=5:bframes=0' \
+  -c:a:0 flac -ac:a:0 2 -metadata:s:a:0 language=jpn -metadata:s:a:0 "title=Japanese FLAC" -disposition:a:0 default \
+  -c:s ass -metadata:s:s:0 language=eng -metadata:s:s:0 "title=English Styled ASS" \
+  -attach "$font" -metadata:s:t:0 mimetype=font/ttf -metadata:s:t:0 filename=DejaVuSans.ttf \
+  "$out/frieren_154587_e02_720p_hevc10_1font.mkv"
+
 ffprobe -v error -show_entries stream=codec_name,pix_fmt:chapter=start_time,end_time -of compact \
   "$out/frieren_154587_e01_720p_bd_hevc10_flac_dual_audio.mkv"
 ffprobe -v error -show_entries stream=codec_name,pix_fmt:chapter=start_time,end_time -of compact \
   "$out/frieren_154587_e01_360p_hevc10_opus.mkv"
+ffprobe -v error -show_entries stream=codec_type,codec_name -of compact \
+  "$out/frieren_154587_e02_1080p_bd_hevc10_2fonts.mkv"
+ffprobe -v error -show_entries stream=codec_type,codec_name -of compact \
+  "$out/frieren_154587_e02_720p_hevc10_1font.mkv"
