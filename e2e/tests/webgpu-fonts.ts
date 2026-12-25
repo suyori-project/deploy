@@ -204,7 +204,10 @@ export async function verifyWorkerFontBudgetAndFallbackTrace(
 
     const opsTracesResp = await request.post(
       `${opsUrl}/suyori.ops.v1.OpsService/ListPlaybackTraces`,
-      { data: { page: { pageSize: 20 } } },
+      {
+        headers: { "Connect-Protocol-Version": "1" },
+        data: { page: { pageSize: 20 } },
+      },
     );
     expect(opsTracesResp.status()).toBe(200);
     const opsTraces = ((await opsTracesResp.json()).traces ?? []) as Array<{
