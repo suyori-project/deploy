@@ -221,7 +221,10 @@ export async function verifyWorkerFontBudgetAndFallbackTrace(
     }>;
     const persistedRejection = opsTraces.find(
       (t) =>
-        t.selectedMode === "DELIVERY_MODE_UNAVAILABLE" &&
+        (!t.selectedMode || t.selectedMode === "DELIVERY_MODE_UNSPECIFIED") &&
+        (t.decisions ?? []).some(
+          (d) => d.step === "resolution" && d.outcome === "rejected",
+        ) &&
         (t.decisions ?? []).some(
           (d) =>
             d.step === "transform_worker" &&
