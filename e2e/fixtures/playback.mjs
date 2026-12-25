@@ -20,11 +20,19 @@ export function playback(req, res, { pathname, searchParams }, rawBody) {
     if (!/^\/v2\/skip-times\/52991\/[12]$/.test(pathname)) return send(404, { found: false });
     const types = searchParams.getAll("types");
     if (!["mixed-op", "mixed-ed"].every((type) => types.includes(type))) return send(400, {});
+    const isWebGpu = process.env.E2E_SUITE === "webgpu";
     const cue = (skipType, startTime, endTime) => ({
-      interval: { startTime, endTime }, skipType, skipId: randomUUID(), episodeLength: 16,
+      interval: { startTime, endTime },
+      skipType,
+      skipId: randomUUID(),
+      episodeLength: isWebGpu ? 120 : 16,
     });
     return send(200, {
-      found: true, statusCode: 200, results: [cue("mixed-op", 0.5, 5), cue("mixed-ed", 13, 15.5)],
+      found: true,
+      statusCode: 200,
+      results: isWebGpu
+        ? [cue("mixed-op", 0.5, 12), cue("mixed-ed", 105, 118)]
+        : [cue("mixed-op", 0.5, 5), cue("mixed-ed", 13, 15.5)],
     });
   }
   if (pathname === "/cdn/subtitle.srt") {

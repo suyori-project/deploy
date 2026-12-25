@@ -70,7 +70,7 @@ services:
     network_mode: service:e2e-fixtures
 
   worker-ffmpeg:
-    image: ghcr.io/suyori-project/worker-ffmpeg@sha256:d0bd8b9f2f7c37630e53a6aa8a83752643d8a228bb0da30fddf106d025601f1b
+    image: ghcr.io/suyori-project/worker-ffmpeg@sha256:54d34188c082e0fafca5f88525d19d9eb019ecd6aba3e0df0c32212061db1844
     environment:
       SUYORI_WORKER_PUBLIC_BASE_URL: "http://worker-ffmpeg:8081"
       SUYORI_MEDIA_RELAY_ORIGIN: "http://media-relay:8082"
@@ -84,7 +84,7 @@ services:
       - e2e
 
   core: &core
-    image: ghcr.io/suyori-project/core@sha256:8ba4a2fcfd3738251a0415bfadf4efc7a3564780e62a21289bcd1d11bc5ed92d
+    image: ghcr.io/suyori-project/core@sha256:8b86dcd77039a8d1ba40594cbb77ec70baac0d9cd0cf876db4fefca64ba1c74c
     command: ["--config", "/etc/suyori/server.yaml"]
     depends_on:
       postgres:
@@ -144,7 +144,7 @@ services:
     volumes:
       - ${E2E_RUNTIME_DIR:?}/web/auth.conf:/etc/nginx/conf.d/auth.conf:ro
       - ${E2E_RUNTIME_DIR:?}/web:/etc/suyori-test:ro
-    image: ghcr.io/suyori-project/client-web@sha256:1b9acf64b49cbf4e5255ddd09cfd66d5da035c4af11a87811dba3a4d21ca99a6
+    image: ghcr.io/suyori-project/client-web@sha256:2989ceb8d53ca31b5a055959f881007f25d7f885df89e03ad26de85084c4771f
     depends_on:
       - core
       - media-relay

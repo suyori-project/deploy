@@ -110,6 +110,24 @@ export async function verifyForcedFfmpegFallback(
 
     const video = await waitForVideo(fallbackPage);
     expect(await sessions(request)).toBe(1);
+
+    const streamHref = new URL(resolved.primaryStream.streamUrl, origin).href;
+    // Verify open-ended progressive byte-range streaming (start > 0) returns
+    // 206 Partial Content through media-relay on written bytes (never 503).
+    const openRangeResp = await fallbackCtx.request.get(streamHref, {
+      headers: { Range: "bytes=65536-" },
+    });
+    expect(openRangeResp.status()).toBe(206);
+    expect(openRangeResp.headers()["accept-ranges"]).toBe("bytes");
+    expect(openRangeResp.headers()["content-range"] ?? "").toMatch(
+      /^bytes 65536-\d+\/(\*|\d+)$/,
+    );
+    const openRangeBody = await openRangeResp.body();
+    expect(openRangeBody.length).toBeGreaterThan(0);
+    expect(Number(openRangeResp.headers()["content-length"])).toBe(
+      openRangeBody.length,
+    );
+
     await frames(video);
 
     await chooseCaption(fallbackPage, /English Styled ASS|ASS/i);
@@ -119,7 +137,6 @@ export async function verifyForcedFfmpegFallback(
     expect(injectedAsset503).toBe(1);
     expect(succeededAssets).toBeGreaterThanOrEqual(1);
 
-    const streamHref = new URL(resolved.primaryStream.streamUrl, origin).href;
     let streamRangeStatus = 0;
     let streamTotalBytes = 0;
     await expect
