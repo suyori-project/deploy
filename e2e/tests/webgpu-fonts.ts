@@ -19,7 +19,7 @@ const HTML5_CLIENT_CAPS = {
 const SENSITIVE_LEAK_RE =
   /https?:\/\/|media-relay|plugin-runner|storage_local|worker-ffmpeg|sig=|authorization/i;
 
-async function fetchProfileAndEpisode2(
+async function createActorContext(
   browser: Browser,
   origin: string,
   stateFile: string,
@@ -34,7 +34,16 @@ async function fetchProfileAndEpisode2(
   );
   expect(profilesResp.status()).toBe(200);
   const profileId = String((await profilesResp.json()).profiles[0].profileId);
+  return { browserCtx, rpc, profileId };
+}
 
+async function fetchFrierenEpisode2(
+  rpc: (
+    pathSuffix: string,
+    body: Record<string, unknown>,
+  ) => Promise<import("@playwright/test").APIResponse>,
+  profileId: string,
+) {
   const libResp = await rpc(
     "/suyori.api.v1.LibraryService/ListLibraryEntries",
     { profileId, includeMedia: true, page: { pageSize: 50 } },
@@ -43,12 +52,12 @@ async function fetchProfileAndEpisode2(
   const libBody = (await libResp.json()) as {
     media?: Array<{
       ref?: { canonicalId?: string };
-      metadata?: { titles?: Array<{ text?: string }> };
+      metadata?: { titles?: Array<{ value?: string }> };
     }>;
   };
   const frieren = (libBody.media ?? []).find((m) =>
     (m.metadata?.titles ?? []).some((t) =>
-      String(t.text ?? "").includes("Frieren"),
+      String(t.value ?? "").includes("Frieren"),
     ),
   );
   expect(frieren?.ref?.canonicalId).toBeTruthy();
@@ -68,9 +77,6 @@ async function fetchProfileAndEpisode2(
   expect(ep2?.episodeRef?.canonicalEpisodeId).toBeTruthy();
 
   return {
-    browserCtx,
-    rpc,
-    profileId,
     canonicalMediaId,
     canonicalEpisodeId: String(ep2!.episodeRef!.canonicalEpisodeId),
   };
@@ -93,24 +99,29 @@ export async function verifyWorkerFontBudgetAndFallbackTrace(
   opsUrl: string,
   stateDir: string,
 ): Promise<void> {
-  const alice = await fetchProfileAndEpisode2(
+  const peerOrigin = process.env.E2E_PEER_URL || "http://client-peer:8080";
+  const alice = await createActorContext(
     browser,
     origin,
     path.join(stateDir, "alice-state.json"),
   );
-  const bob = await fetchProfileAndEpisode2(
+  const bob = await createActorContext(
     browser,
-    origin,
+    peerOrigin,
     path.join(stateDir, "bob-state.json"),
   );
 
   try {
+    const { canonicalMediaId, canonicalEpisodeId } = await fetchFrierenEpisode2(
+      alice.rpc,
+      alice.profileId,
+    );
     const listResp = await alice.rpc(
       "/suyori.api.v1.PlaybackService/ListPlaybackOptions",
       {
         profileId: alice.profileId,
-        canonicalMediaId: alice.canonicalMediaId,
-        canonicalEpisodeId: alice.canonicalEpisodeId,
+        canonicalMediaId,
+        canonicalEpisodeId,
         client: HTML5_CLIENT_CAPS,
       },
     );
@@ -134,8 +145,8 @@ export async function verifyWorkerFontBudgetAndFallbackTrace(
       "/suyori.api.v1.PlaybackService/ResolvePlayback",
       {
         profileId: alice.profileId,
-        canonicalMediaId: alice.canonicalMediaId,
-        canonicalEpisodeId: alice.canonicalEpisodeId,
+        canonicalMediaId,
+        canonicalEpisodeId,
         client: HTML5_CLIENT_CAPS,
       },
     );
@@ -179,8 +190,8 @@ export async function verifyWorkerFontBudgetAndFallbackTrace(
       "/suyori.api.v1.PlaybackService/ResolvePlayback",
       {
         profileId: alice.profileId,
-        canonicalMediaId: alice.canonicalMediaId,
-        canonicalEpisodeId: alice.canonicalEpisodeId,
+        canonicalMediaId,
+        canonicalEpisodeId,
         preferredOptionId: twoFontOpt!.optionId,
         excludeOptionIds: [oneFontOpt!.optionId],
         client: HTML5_CLIENT_CAPS,
@@ -229,8 +240,8 @@ export async function verifyWorkerFontBudgetAndFallbackTrace(
       "/suyori.api.v1.PlaybackService/ResolvePlayback",
       {
         profileId: bob.profileId,
-        canonicalMediaId: bob.canonicalMediaId,
-        canonicalEpisodeId: bob.canonicalEpisodeId,
+        canonicalMediaId,
+        canonicalEpisodeId,
         preferredOptionId: twoFontOpt!.optionId,
         client: HTML5_CLIENT_CAPS,
       },
