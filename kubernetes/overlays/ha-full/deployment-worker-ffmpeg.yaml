@@ -30,7 +30,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: worker-ffmpeg
-          image: ghcr.io/suyori-project/worker-ffmpeg@sha256:54d34188c082e0fafca5f88525d19d9eb019ecd6aba3e0df0c32212061db1844
+          image: ghcr.io/suyori-project/worker-ffmpeg@sha256:a1c1e9671967d2127b2a6b64d19c46123eeae738f846495962ec09a1d5721d58
           env:
             - name: SUYORI_LISTEN_ADDR
               value: "0.0.0.0:8081"
@@ -44,6 +44,8 @@ spec:
               value: "none"
             - name: SUYORI_WORKER_MAX_SESSIONS
               value: "4"
+            - name: SUYORI_WORKER_IDLE_TIMEOUT_SECS
+              value: "300"
             - name: SUYORI_WORKER_WORK_DIR
               value: "/scratch/jobs"
           ports:

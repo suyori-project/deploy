@@ -1,17 +1,24 @@
 import path from "node:path";
 import { expect, test } from "@playwright/test";
+import {
+  assertHlsRevoked,
+  fetchAndVerifyVodPlaylist,
+  HLS_STREAM_PATH_RE,
+  watchHlsStreamResponses,
+} from "./hls";
 import { frames, seek, sessions, waitForVideo } from "./playback";
 import {
   assertSignedIn,
   exitPlayer,
   openTitleDetails,
+  revealHud,
   toggleStatsForNerds,
 } from "./ui";
 
 const origin = process.env.E2E_WEB_URL || "http://client-web:8080";
 const state = process.env.E2E_STATE_DIR || "/e2e-state";
 
-test("failed client-side Matroska range reads recover with a real lossless remux", async ({
+test("failed client-side Matroska range reads recover with a dynamic VOD HLS lossless remux", async ({
   browser,
   request,
 }) => {
@@ -21,6 +28,7 @@ test("failed client-side Matroska range reads recover with a real lossless remux
   try {
     expect(await sessions(request)).toBe(0);
     const page = await context.newPage();
+    const streamWatcher = watchHlsStreamResponses(page);
     await page.goto(origin);
     await assertSignedIn(page, "Alice Operator");
     const card = page
@@ -74,51 +82,59 @@ test("failed client-side Matroska range reads recover with a real lossless remux
     expect(resolved.primaryStream.deliveryMode).toBe(
       "DELIVERY_MODE_LOSSLESS_REMUX",
     );
+    expect(resolved.primaryStream.container).toBe("hls");
+    expect(resolved.primaryStream.streamUrl).toMatch(HLS_STREAM_PATH_RE);
     expect(resolved.trace.transformWorkerPluginId).toBe("worker_ffmpeg");
+
     const video = await waitForVideo(page);
+    await video.evaluate((el: HTMLVideoElement) => {
+      el.pause();
+      el.muted = true;
+    });
     await toggleStatsForNerds(page, true);
-    await expect(page.getByTestId("stats-renderer")).toContainText("HTML5");
+    await expect(page.getByTestId("stats-renderer")).toContainText(
+      /HLS\.js \(MSE\)|HLS \(Native\)|HTML5/i,
+    );
     await toggleStatsForNerds(page, false);
     expect(await sessions(request)).toBe(1);
+
     const streamHref = new URL(resolved.primaryStream.streamUrl, origin).href;
+    const playlist = await fetchAndVerifyVodPlaylist(context.request, streamHref);
+    expect(Math.abs(playlist.totalDuration - 16)).toBeLessThan(0.5);
+
     await expect
-      .poll(
-        async () => {
-          const rangeResp = await context.request.get(streamHref, {
-            headers: { Range: "bytes=0-32767" },
-          });
-          return rangeResp.status();
-        },
-        { timeout: 25_000, intervals: [250, 500] },
+      .poll(() =>
+        video.evaluate(
+          (el: HTMLVideoElement) =>
+            Number.isFinite(el.duration) &&
+            Math.abs(el.duration - 16) < 0.5 &&
+            el.seekable.length > 0 &&
+            el.seekable.end(el.seekable.length - 1) >= 15.5,
+        ),
       )
-      .toBe(206);
-    const seekableBefore = await video.evaluate((el: HTMLVideoElement) =>
-      el.seekable.length > 0 ? el.seekable.end(el.seekable.length - 1) : 0,
-    );
-    if (seekableBefore < 9) {
-      await video.evaluate((el: HTMLVideoElement) => el.load());
-      await waitForVideo(page);
-    }
-    await expect
-      .poll(
-        () =>
-          video.evaluate((el: HTMLVideoElement) =>
-            el.seekable.length > 0 ? el.seekable.end(el.seekable.length - 1) : 0,
-          ),
-        { timeout: 20_000 },
-      )
-      .toBeGreaterThanOrEqual(9);
-    await seek(video, 8.5);
+      .toBe(true);
+    await revealHud(page);
+    expect(
+      (await page.getByTestId("player-time").textContent()) ?? "",
+    ).not.toContain("--:--");
+
+    // Seek past 50% of the 16s episode (9s = 56%) and verify frame advancement.
+    await seek(video, 9);
     await frames(video);
+    expect(
+      await video.evaluate((el: HTMLVideoElement) => el.currentTime),
+    ).toBeGreaterThan(9.4);
+    streamWatcher.assertHealthy();
+    streamWatcher.stop();
+
     await exitPlayer(page);
     await expect.poll(() => sessions(request)).toBe(0);
-    expect([404, 410]).toContain(
-      (
-        await context.request.get(
-          new URL(resolved.primaryStream.streamUrl, origin).href,
-        )
-      ).status(),
-    );
+    await assertHlsRevoked(context.request, [
+      playlist.playlistUrl,
+      playlist.initUrl,
+      playlist.segmentUrls[0],
+      playlist.segmentUrls[playlist.segmentUrls.length - 1],
+    ]);
   } finally {
     await context.close();
   }

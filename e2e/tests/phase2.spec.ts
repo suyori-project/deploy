@@ -92,7 +92,7 @@ test.describe("Phase 2: Post-restart persistence, playback, sync-back & ops-ui",
       "FallbackTrace",
     );
     await expect(alicePage.getByTestId("stats-renderer")).toContainText(
-      /HTML5|Matroska|WebGPU/i,
+      /HTML5|HLS|Matroska|WebGPU/i,
     );
     await toggleStatsForNerds(alicePage, false);
 
