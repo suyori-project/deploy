@@ -205,9 +205,10 @@ export async function assertPostSeekPresentation(
   delta: CanvasPixelDelta;
 }> {
   const timeout = opts.timeout ?? 20_000;
-  const framesBefore = await readFramesPresented(page);
   const canvasBefore = await sampleVideoCanvasPixels(page);
   assertNonBlackVideoFrame(canvasBefore, `${opts.label} (before)`);
+  const framesBefore = await readFramesPresented(page);
+  await toggleStatsForNerds(page, false);
 
   await opts.action();
 
