@@ -1,9 +1,10 @@
 import path from "node:path";
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test } from "@playwright/test";
 import {
   assertHlsRevoked,
   fetchAndVerifyVodPlaylist,
   HLS_STREAM_PATH_RE,
+  workerMetricValue,
 } from "./hls";
 import { sessions } from "./playback";
 
@@ -30,22 +31,6 @@ const HLS_TRANSFORM_CLIENT = {
   maxBitDepth: 8,
 };
 
-async function workerMetricValue(
-  request: APIRequestContext,
-  metricLinePrefix: string,
-): Promise<number> {
-  const resp = await request.get("http://worker-ffmpeg:8081/metrics");
-  expect(resp.status()).toBe(200);
-  const text = await resp.text();
-  for (const line of text.split("\n")) {
-    if (line.startsWith(metricLinePrefix)) {
-      const value = Number(line.trim().split(/\s+/).at(-1));
-      if (Number.isFinite(value)) return value;
-    }
-  }
-  return 0;
-}
-
 test("Profile self-preemption releases prior HLS transform session without capacity lockout and revokes relay siblings", async ({
   browser,
   request,
@@ -68,6 +53,10 @@ test("Profile self-preemption releases prior HLS transform session without capac
 
   try {
     expect(await sessions(request)).toBe(0);
+    const startsBefore = await workerMetricValue(
+      request,
+      'suyori_worker_operations_total{operation="start",outcome="success"}',
+    );
     const rejectionsBefore = await workerMetricValue(
       request,
       'suyori_worker_capacity_rejections_total{pool="playback"}',
@@ -128,10 +117,16 @@ test("Profile self-preemption releases prior HLS transform session without capac
     expect((await ctx.request.get(firstPlaylist.initUrl)).status()).toBe(200);
     expect((await ctx.request.get(firstPlaylist.segmentUrls[0])).status()).toBe(200);
 
-    expect(await sessions(request)).toBe(1);
+    expect(
+      await workerMetricValue(
+        request,
+        'suyori_worker_operations_total{operation="start",outcome="success"}',
+      ),
+    ).toBe(startsBefore + 1);
+    expect(await sessions(request)).toBeLessThanOrEqual(1);
     expect(
       await workerMetricValue(request, 'suyori_worker_slots_in_use{pool="playback"}'),
-    ).toBe(1);
+    ).toBeLessThanOrEqual(1);
 
     // 2. Immediately resolve second transform (Episode 3) for the SAME profile WITHOUT
     //    stopping the first session — Core must self-preempt session 1 cleanly.
@@ -160,11 +155,18 @@ test("Profile self-preemption releases prior HLS transform session without capac
       `Expected profile_self_preemption decision in trace: ${JSON.stringify(decisions)}`,
     ).toBe(true);
 
-    // Worker must still hold exactly 1 playback slot (never leaked to 2) with 0 rejections.
-    await expect.poll(() => sessions(request)).toBe(1);
+    // Worker must never exceed 1 playback slot, must record 0 capacity rejections,
+    // and must increment stop success count on self-preemption of session 1.
+    expect(
+      await workerMetricValue(
+        request,
+        'suyori_worker_operations_total{operation="start",outcome="success"}',
+      ),
+    ).toBe(startsBefore + 2);
+    expect(await sessions(request)).toBeLessThanOrEqual(1);
     expect(
       await workerMetricValue(request, 'suyori_worker_slots_in_use{pool="playback"}'),
-    ).toBe(1);
+    ).toBeLessThanOrEqual(1);
     expect(
       await workerMetricValue(
         request,

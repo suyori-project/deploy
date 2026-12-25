@@ -119,7 +119,7 @@ export async function verifyForcedFfmpegFallback(
     ).toBe(true);
 
     const video = await waitForVideo(fallbackPage);
-    expect(await sessions(request)).toBe(1);
+    expect(await sessions(request)).toBeLessThanOrEqual(1);
 
     const streamHref = new URL(resolved.primaryStream.streamUrl, origin).href;
     const playlist = await fetchAndVerifyVodPlaylist(
@@ -173,7 +173,7 @@ export async function verifyForcedFfmpegFallback(
     expect(
       await video.evaluate((el: HTMLVideoElement) => el.currentTime),
     ).toBeGreaterThan(seekTarget + 0.4);
-    expect(await sessions(request)).toBe(1);
+    expect(await sessions(request)).toBeLessThanOrEqual(1);
 
     streamWatcher.assertHealthy();
     streamWatcher.stop();

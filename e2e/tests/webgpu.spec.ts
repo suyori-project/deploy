@@ -57,7 +57,22 @@ test.describe.serial("WebGPU playback reliability, stall recovery & worker budge
       });
       const page = await context.newPage();
       const pageErrors: string[] = [];
-      page.on("pageerror", () => pageErrors.push("uncaught exception"));
+      const sanitizedConsoleErrors: string[] = [];
+      page.on("pageerror", (err) => {
+        pageErrors.push("uncaught exception");
+        sanitizedConsoleErrors.push(`pageerror: ${String(err.name || "Error")}`);
+      });
+      page.on("console", (msg) => {
+        if (msg.type() === "error") {
+          const clean = msg
+            .text()
+            .replace(/https?:\/\/\S+/g, "<url>")
+            .replace(/\/media\/\S+/g, "/media/<redacted>")
+            .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, "<uuid>")
+            .slice(0, 140);
+          sanitizedConsoleErrors.push(`console.error: ${clean}`);
+        }
+      });
       const errors = watchErrors(page);
       const progressTracker = new ProgressRpcTracker(page);
       const externalRequests: string[] = [];
@@ -296,6 +311,12 @@ test.describe.serial("WebGPU playback reliability, stall recovery & worker budge
         );
 
         // Zero page or console errors prior to intentional fault injection.
+        if (errors.length > 0) {
+          console.error(
+            "[webgpu.spec.ts] Unexpected browser errors:",
+            sanitizedConsoleErrors.join(" | "),
+          );
+        }
         expect(errors).toEqual([]);
 
         // Hardened timeline seek (65%) under simulated slow network + transient 503 Retry-After.

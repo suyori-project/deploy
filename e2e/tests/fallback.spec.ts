@@ -5,6 +5,7 @@ import {
   fetchAndVerifyVodPlaylist,
   HLS_STREAM_PATH_RE,
   watchHlsStreamResponses,
+  workerMetricValue,
 } from "./hls";
 import { frames, seek, sessions, waitForVideo } from "./playback";
 import {
@@ -27,6 +28,14 @@ test("failed client-side Matroska range reads recover with a dynamic VOD HLS los
   });
   try {
     expect(await sessions(request)).toBe(0);
+    const startsBefore = await workerMetricValue(
+      request,
+      'suyori_worker_operations_total{operation="start",outcome="success"}',
+    );
+    const stopsBefore = await workerMetricValue(
+      request,
+      'suyori_worker_operations_total{operation="stop",outcome="success"}',
+    );
     const page = await context.newPage();
     const streamWatcher = watchHlsStreamResponses(page);
     await page.goto(origin);
@@ -96,7 +105,15 @@ test("failed client-side Matroska range reads recover with a dynamic VOD HLS los
       /HLS\.js \(MSE\)|HLS \(Native\)|HTML5/i,
     );
     await toggleStatsForNerds(page, false);
-    expect(await sessions(request)).toBe(1);
+    // Worker frees compute permits immediately once fast VOD remux reaches EOF while
+    // retaining cached HLS segments until StopPlaybackSession or idle timeout.
+    expect(await sessions(request)).toBeLessThanOrEqual(1);
+    expect(
+      await workerMetricValue(
+        request,
+        'suyori_worker_operations_total{operation="start",outcome="success"}',
+      ),
+    ).toBe(startsBefore + 1);
 
     const streamHref = new URL(resolved.primaryStream.streamUrl, origin).href;
     const playlist = await fetchAndVerifyVodPlaylist(context.request, streamHref);
@@ -129,6 +146,14 @@ test("failed client-side Matroska range reads recover with a dynamic VOD HLS los
 
     await exitPlayer(page);
     await expect.poll(() => sessions(request)).toBe(0);
+    await expect
+      .poll(() =>
+        workerMetricValue(
+          request,
+          'suyori_worker_operations_total{operation="stop",outcome="success"}',
+        ),
+      )
+      .toBeGreaterThanOrEqual(stopsBefore + 1);
     await assertHlsRevoked(context.request, [
       playlist.playlistUrl,
       playlist.initUrl,

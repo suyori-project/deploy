@@ -125,6 +125,22 @@ export function watchHlsStreamResponses(page: Page): HlsStreamWatcher {
   };
 }
 
+export async function workerMetricValue(
+  request: APIRequestContext,
+  metricLinePrefix: string,
+): Promise<number> {
+  const resp = await request.get("http://worker-ffmpeg:8081/metrics");
+  expect(resp.status()).toBe(200);
+  const text = await resp.text();
+  for (const line of text.split("\n")) {
+    if (line.startsWith(metricLinePrefix)) {
+      const value = Number(line.trim().split(/\s+/).at(-1));
+      if (Number.isFinite(value)) return value;
+    }
+  }
+  return 0;
+}
+
 export async function assertHlsRevoked(
   request: APIRequestContext,
   urls: string[],

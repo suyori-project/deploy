@@ -9,6 +9,7 @@ import {
   fetchAndVerifyVodPlaylist,
   HLS_STREAM_PATH_RE,
   watchHlsStreamResponses,
+  workerMetricValue,
 } from "./hls";
 import {
   frames,
@@ -45,6 +46,14 @@ test("Firefox decodes and seeks dynamic VOD HLS remux through media-relay and re
   });
   try {
     expect(await sessions(request)).toBe(0);
+    const startsBefore = await workerMetricValue(
+      request,
+      'suyori_worker_operations_total{operation="start",outcome="success"}',
+    );
+    const stopsBefore = await workerMetricValue(
+      request,
+      'suyori_worker_operations_total{operation="stop",outcome="success"}',
+    );
     const ctx = await browser.newContext({
       storageState: path.join(state, "alice-state.json"),
     });
@@ -91,7 +100,15 @@ test("Firefox decodes and seeks dynamic VOD HLS remux through media-relay and re
       video.pause();
       video.muted = true;
     });
-    expect(await sessions(request)).toBe(1);
+    // Worker frees compute permits once a fast VOD remux finishes caching while
+    // retaining HLS segments until StopPlaybackSession.
+    expect(await sessions(request)).toBeLessThanOrEqual(1);
+    expect(
+      await workerMetricValue(
+        request,
+        'suyori_worker_operations_total{operation="start",outcome="success"}',
+      ),
+    ).toBe(startsBefore + 1);
 
     const url = new URL(stream.streamUrl, origin);
     expect(url.origin === origin && HLS_STREAM_PATH_RE.test(url.pathname)).toBe(
@@ -177,6 +194,14 @@ test("Firefox decodes and seeks dynamic VOD HLS remux through media-relay and re
 
     await exitPlayer(page);
     await expect.poll(() => sessions(request)).toBe(0);
+    await expect
+      .poll(() =>
+        workerMetricValue(
+          request,
+          'suyori_worker_operations_total{operation="stop",outcome="success"}',
+        ),
+      )
+      .toBeGreaterThanOrEqual(stopsBefore + 1);
     await assertHlsRevoked(ctx.request, [
       playlist.playlistUrl,
       playlist.initUrl,
