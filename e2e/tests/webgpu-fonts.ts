@@ -197,7 +197,7 @@ export async function verifyWorkerFontBudgetAndFallbackTrace(
         client: HTML5_CLIENT_CAPS,
       },
     );
-    expect(strictRejectResp.status()).toBe(412);
+    expect(strictRejectResp.status()).toBe(400);
     const rejectText = await strictRejectResp.text();
     expect(rejectText).toMatch(/failed_precondition|no compatible delivery path/i);
     expect(SENSITIVE_LEAK_RE.test(rejectText)).toBe(false);
