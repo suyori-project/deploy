@@ -1,11 +1,48 @@
 import path from "node:path";
 import {
+  chromium,
   expect,
   type APIRequestContext,
   type Browser,
   type Page,
 } from "@playwright/test";
 import { assertSignedIn, exitPlayer, openTitleDetails, revealHud } from "./ui";
+
+export async function launchWebGpuBrowser(): Promise<Browser> {
+  return chromium.launch({
+    channel: "chromium",
+    headless: true,
+    ignoreDefaultArgs: ["--disable-gpu"],
+    args: [
+      "--headless=new",
+      "--disable-dev-shm-usage",
+      "--unsafely-treat-insecure-origin-as-secure=http://client-web:8080,http://client-peer:8080",
+      "--enable-unsafe-webgpu",
+      "--use-gl=angle",
+      "--use-angle=swiftshader",
+      "--enable-unsafe-swiftshader",
+      "--use-vulkan=swiftshader",
+      "--enable-features=Vulkan",
+      "--ignore-gpu-blocklist",
+      "--autoplay-policy=no-user-gesture-required",
+    ],
+  });
+}
+
+export async function workerFontsDroppedTotal(
+  request: APIRequestContext,
+): Promise<number> {
+  const res = await request.get("http://worker-ffmpeg:8081/metrics");
+  expect(res.status()).toBe(200);
+  const text = await res.text();
+  for (const line of text.split("\n")) {
+    if (line.startsWith('suyori_worker_fonts_dropped_total{reason="budget"}')) {
+      const value = Number(line.trim().split(/\s+/).at(-1));
+      if (Number.isFinite(value)) return value;
+    }
+  }
+  return 0;
+}
 
 export async function workerCounts(request: APIRequestContext) {
   const res = await request.get("http://e2e-fixtures:4101/counts");

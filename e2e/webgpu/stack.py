@@ -40,6 +40,12 @@ def configure(runtime: Path) -> None:
         allow_audio_transcode=True,
         allow_video_transcode=True,
     )
+    # Give the non-operator member role a graceful font-budget policy (preserve_ass_subtitles=false)
+    # while operator retains strict preserve_ass_subtitles=true for E2E font-budget testing.
+    graceful_policy = dict(server["delivery_policies"]["direct_first"])
+    graceful_policy["preserve_ass_subtitles"] = False
+    server["delivery_policies"]["graceful_fonts"] = graceful_policy
+    server["identity"]["rbac"]["roles"]["member"]["delivery_policy"] = "graceful_fonts"
 
     schemas = load_schemas()
     errors = validate_doc_against_schema("webgpu", server, "config.schema.json", *schemas)
@@ -58,6 +64,9 @@ def configure(runtime: Path) -> None:
     services = stack["services"]
     services["e2e-fixtures"]["build"]["context"] = str(E2E / "fixtures")
     services["e2e-fixtures"]["environment"]["E2E_WORKER_STATS"] = "1"
+    # Cap embedded fonts to 1 so 1-font Episode 1 / fallback clips succeed while 2-font Episode 2
+    # exercises strict rejection vs graceful degradation in worker-ffmpeg.
+    services["worker-ffmpeg"]["environment"]["SUYORI_WORKER_MAX_FONTS"] = "1"
     services["playwright"]["build"]["context"] = str(E2E / "tests")
     for name in ("plugin-runner", "core", "core-peer"):
         services[name]["volumes"] = [
