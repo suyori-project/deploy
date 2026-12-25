@@ -205,41 +205,41 @@ test.describe.serial("WebGPU playback reliability, stall recovery & worker budge
         await expect
           .poll(() => parsePlayerSeconds(page), { timeout: 15_000 })
           .toBeLessThanOrEqual(8);
+        await expect(page.getByTestId("player-loading")).toHaveCount(0, {
+          timeout: 15_000,
+        });
         await expect(skipPill).toBeVisible();
         await expect(skipPill).toContainText("Skip Intro");
 
-        const progressBeforeHotkey = progressTracker.count;
         await assertPostSeekPresentation(page, {
           label: "Skip Intro ('S' hotkey)",
           action: () => page.keyboard.press("s"),
           minTargetSec: 11,
           maxTargetSec: 25,
           afterTargetSettled: () => expect(skipPill).toBeHidden(),
+          progressTracker,
+          maxProgressRpcs: 3,
         });
-        expect(
-          progressTracker.count - progressBeforeHotkey,
-          "Skip Intro hotkey must not trigger a progress RPC storm",
-        ).toBeLessThanOrEqual(3);
 
         // Hardened Skip Intro (pill click): same strict frame + pixel delta + RPC bound proof.
         await seekTimelineToFraction(page, 0.02);
         await expect
           .poll(() => parsePlayerSeconds(page), { timeout: 15_000 })
           .toBeLessThanOrEqual(8);
+        await expect(page.getByTestId("player-loading")).toHaveCount(0, {
+          timeout: 15_000,
+        });
         await expect(skipPill).toBeVisible();
 
-        const progressBeforePill = progressTracker.count;
         await assertPostSeekPresentation(page, {
           label: "Skip Intro (pill click)",
           action: () => skipPill.click(),
           minTargetSec: 11,
           maxTargetSec: 25,
           afterTargetSettled: () => expect(skipPill).toBeHidden(),
+          progressTracker,
+          maxProgressRpcs: 3,
         });
-        expect(
-          progressTracker.count - progressBeforePill,
-          "Skip Intro pill click must not trigger a progress RPC storm",
-        ).toBeLessThanOrEqual(3);
 
         // Verify Watch Together sync across Alice and Bob while in WebGPU playback.
         await verifyWebGpuWatchTogether(browser, page, STATE_DIR);
@@ -289,7 +289,6 @@ test.describe.serial("WebGPU playback reliability, stall recovery & worker budge
 
         // Hardened timeline seek (65%) under simulated slow network + transient 503 Retry-After.
         await setPaused(page, false);
-        const progressBeforeSlowSeek = progressTracker.count;
         delayMs = 120;
         transientErrorsRemaining = 1;
         await assertPostSeekPresentation(page, {
@@ -298,12 +297,10 @@ test.describe.serial("WebGPU playback reliability, stall recovery & worker budge
           minTargetSec: 68,
           maxTargetSec: 95,
           timeout: 25_000,
+          progressTracker,
+          maxProgressRpcs: 4,
         });
         delayMs = 0;
-        expect(
-          progressTracker.count - progressBeforeSlowSeek,
-          "Slow-network seek must not trigger a progress RPC storm",
-        ).toBeLessThanOrEqual(4);
 
         // Verify ReportPlaybackProgress stayed strictly bounded across the full WebGPU session.
         progressTracker.assertBounded({

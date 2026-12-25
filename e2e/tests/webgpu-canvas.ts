@@ -186,6 +186,8 @@ export interface PostSeekOptions {
   paused?: boolean;
   timeout?: number;
   afterTargetSettled?: () => Promise<void>;
+  progressTracker?: ProgressRpcTracker;
+  maxProgressRpcs?: number;
 }
 
 /**
@@ -209,6 +211,7 @@ export async function assertPostSeekPresentation(
   assertNonBlackVideoFrame(canvasBefore, `${opts.label} (before)`);
   const framesBefore = await readFramesPresented(page);
   await toggleStatsForNerds(page, false);
+  const progressBefore = opts.progressTracker?.count ?? 0;
 
   await opts.action();
 
@@ -230,6 +233,13 @@ export async function assertPostSeekPresentation(
   );
   if (!opts.paused) {
     framesAfter = await waitForFramesPresentedAbove(page, framesAfter, timeout);
+  }
+  if (opts.progressTracker && opts.maxProgressRpcs !== undefined) {
+    const deltaRpcs = opts.progressTracker.count - progressBefore;
+    expect(
+      deltaRpcs,
+      `${opts.label}: progress RPC storm (${deltaRpcs} > ${opts.maxProgressRpcs})`,
+    ).toBeLessThanOrEqual(opts.maxProgressRpcs);
   }
   const settledSeconds = await parsePlayerSeconds(page);
   expect(settledSeconds).toBeGreaterThanOrEqual(opts.minTargetSec);
