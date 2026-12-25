@@ -181,10 +181,15 @@ test.describe.serial("WebGPU playback reliability, stall recovery & worker budge
         const sample1 = await sampleVideoCanvasPixels(page);
         assertNonBlackVideoFrame(sample1, "Initial WebGPU presentation");
 
-        const count2 = await waitForFramesPresentedAbove(page, count1, 30_000);
-        expect(count2).toBeGreaterThan(count1);
+        // Wait for at least 6 newly presented frames (> 1.0s of media time at 5fps)
+        // so FFmpeg's testsrc 1-second counter is guaranteed to advance even under SwiftShader load.
+        const count2 = await waitForFramesPresentedAbove(
+          page,
+          count1 + 6,
+          30_000,
+        );
+        expect(count2).toBeGreaterThan(count1 + 5);
         expect(await playerEl.getAttribute("data-engine")).toBe("webgpu");
-        await page.waitForTimeout(1_200);
         const sample2 = await sampleVideoCanvasPixels(page);
         assertVisualSeekChange(
           sample1,
