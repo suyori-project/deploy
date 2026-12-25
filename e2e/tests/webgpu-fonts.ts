@@ -17,7 +17,7 @@ const HTML5_CLIENT_CAPS = {
 };
 
 const SENSITIVE_LEAK_RE =
-  /https?:\/\/|media-relay|plugin-runner|storage_local|worker-ffmpeg|sig=|authorization/i;
+  /https?:\/\/|media-relay|plugin-runner|\/plugins\/|\/media\/streams\/|worker-ffmpeg|sig=|token=|authorization|bearer/i;
 
 async function createActorContext(
   browser: Browser,
@@ -197,9 +197,9 @@ export async function verifyWorkerFontBudgetAndFallbackTrace(
         client: HTML5_CLIENT_CAPS,
       },
     );
-    expect(strictRejectResp.status()).toBeGreaterThanOrEqual(400);
+    expect(strictRejectResp.status()).toBe(412);
     const rejectText = await strictRejectResp.text();
-    expect(rejectText).toMatch(/font budget exceeded|resource_exhausted/i);
+    expect(rejectText).toMatch(/failed_precondition|no compatible delivery path/i);
     expect(SENSITIVE_LEAK_RE.test(rejectText)).toBe(false);
 
     const opsTracesResp = await request.post(
@@ -211,6 +211,7 @@ export async function verifyWorkerFontBudgetAndFallbackTrace(
       selectedMode?: string;
       decisions?: Array<{
         step?: string;
+        candidateId?: string;
         outcome?: string;
         reason?: string;
       }>;
@@ -221,8 +222,11 @@ export async function verifyWorkerFontBudgetAndFallbackTrace(
         (t.decisions ?? []).some(
           (d) =>
             d.step === "transform_worker" &&
+            d.candidateId === "worker_ffmpeg" &&
             d.outcome === "rejected" &&
-            /resource_exhausted/i.test(d.reason ?? "") &&
+            /transform start rejected \(resource_exhausted\)/i.test(
+              d.reason ?? "",
+            ) &&
             /font budget exceeded/i.test(d.reason ?? ""),
         ),
     );
