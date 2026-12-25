@@ -69,33 +69,58 @@ test("Firefox decodes and seeks an indexed MP4 remux and releases the worker", a
     expect(trace.transformWorkerPluginId).toBe("worker_ffmpeg");
     expect(stream.container).toBe("mp4");
     const player = await waitForVideo(page);
+    // Pause while inspecting progressive remux ranges and sidecar assets so the
+    // 16s clip cannot play to `ended` and tear down the session mid-test.
+    await player.evaluate((video: HTMLVideoElement) => {
+      video.pause();
+      video.muted = true;
+    });
     expect(await sessions(request)).toBe(1);
     const url = new URL(stream.streamUrl, origin);
     expect(url.origin === origin && url.pathname.startsWith("/media/streams/")).toBe(
       true,
     );
-    const range = await ctx.request.get(url.href, {
-      headers: { Range: "bytes=0-32767" },
-    });
-    expect(range.status()).toBe(206);
-    const bytes = await range.body();
+    let bytes: Buffer = Buffer.alloc(0);
+    await expect
+      .poll(
+        async () => {
+          const range = await ctx.request.get(url.href, {
+            headers: { Range: "bytes=0-32767" },
+          });
+          if (range.status() !== 206) return false;
+          const cr = range.headers()["content-range"] ?? "";
+          if (!/\/\d+$/.test(cr)) return false;
+          bytes = await range.body();
+          return bytes.length === 32768;
+        },
+        { timeout: 25_000, intervals: [150, 300] },
+      )
+      .toBe(true);
     expect(bytes.length).toBe(32768);
     expect(bytes.toString("ascii", 4, 8)).toBe("ftyp");
     const index = bytes.indexOf("moov");
     expect(index).toBeGreaterThan(0);
     expect(bytes.indexOf("mdat")).toBeGreaterThan(index);
-    await expect
-      .poll(() =>
-        player.evaluate((video: HTMLVideoElement) => {
-          const { duration, seekable } = video;
-          return (
-            Math.abs(duration - 16) < 0.15 &&
-            seekable.length > 0 &&
-            seekable.end(seekable.length - 1) >= 15.85
-          );
-        }),
-      )
-      .toBe(true);
+    const hasFullSeekable = () =>
+      player.evaluate((video: HTMLVideoElement) => {
+        const { duration, seekable } = video;
+        return (
+          Math.abs(duration - 16) < 0.15 &&
+          seekable.length > 0 &&
+          seekable.end(seekable.length - 1) >= 15.85
+        );
+      });
+    if (!(await hasFullSeekable())) {
+      await player.evaluate((video: HTMLVideoElement) => {
+        video.load();
+      });
+      await waitForVideo(page);
+      await player.evaluate((video: HTMLVideoElement) => {
+        video.pause();
+        video.muted = true;
+      });
+    }
+    await expect.poll(hasFullSeekable).toBe(true);
     expect(
       chapters.map((c: { startSeconds?: number }) =>
         Math.round(c.startSeconds || 0),
@@ -120,8 +145,10 @@ test("Firefox decodes and seeks an indexed MP4 remux and releases the worker", a
       ).toBe(true);
     }
     const subtitle = await ctx.request.get(assets[0]);
+    expect(subtitle.status()).toBe(200);
     expect((await subtitle.text()).includes("A second sunrise")).toBe(true);
     const font = await ctx.request.get(assets[1]);
+    expect(font.status()).toBe(200);
     expect((await font.body()).readUInt32BE(0)).toBe(0x00010000);
     await expect
       .poll(async () => {

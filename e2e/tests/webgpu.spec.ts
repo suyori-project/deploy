@@ -187,9 +187,13 @@ test.describe.serial("WebGPU playback reliability, stall recovery & worker budge
           trackPopover.getByText(/English Styled ASS/i),
         ).toBeVisible();
         await trackPopover.getByText(/English Styled ASS/i).click();
-        await expect(page.locator('[data-testid="ass-overlay"]')).toBeAttached({
+        const assOverlay = page.locator('[data-testid="ass-overlay"]');
+        await expect(assOverlay).toBeAttached({
           timeout: 10_000,
         });
+        expect(
+          await assOverlay.evaluate((el) => getComputedStyle(el).objectFit),
+        ).toBe("contain");
 
         await page.getByRole("tab", { name: "Audio" }).click();
         await expect(trackPopover.getByText(/Japanese FLAC/i)).toBeVisible();
@@ -197,14 +201,20 @@ test.describe.serial("WebGPU playback reliability, stall recovery & worker budge
         await page.waitForTimeout(400);
         expect(await playerEl.getAttribute("data-engine")).toBe("webgpu");
         await page.getByLabel("Close tracks").click();
+        await expect(trackPopover).toHaveCount(0);
+        await expect(assOverlay).toBeAttached();
+        assertNonBlackVideoFrame(
+          await sampleVideoCanvasPixels(page),
+          "WebGPU frame with JASSUB ASS overlay mounted",
+        );
 
         // Hardened Skip Intro ('S' hotkey): requires post-seek framesPresented advancement,
         // non-black visual pixel change, and bounded ReportPlaybackProgress RPCs.
         const skipPill = page.getByTestId("skip-segment");
-        await seekTimelineToFraction(page, 0.02);
+        await seekTimelineToFraction(page, 0.01);
         await expect
           .poll(() => parsePlayerSeconds(page), { timeout: 15_000 })
-          .toBeLessThanOrEqual(8);
+          .toBeLessThanOrEqual(4);
         await expect(page.getByTestId("player-loading")).toHaveCount(0, {
           timeout: 15_000,
         });
@@ -222,14 +232,15 @@ test.describe.serial("WebGPU playback reliability, stall recovery & worker budge
         });
 
         // Hardened Skip Intro (pill click): same strict frame + pixel delta + RPC bound proof.
-        await seekTimelineToFraction(page, 0.02);
+        await seekTimelineToFraction(page, 0.01);
         await expect
           .poll(() => parsePlayerSeconds(page), { timeout: 15_000 })
-          .toBeLessThanOrEqual(8);
+          .toBeLessThanOrEqual(4);
         await expect(page.getByTestId("player-loading")).toHaveCount(0, {
           timeout: 15_000,
         });
         await expect(skipPill).toBeVisible();
+        await expect(skipPill).toContainText("Skip Intro");
 
         await assertPostSeekPresentation(page, {
           label: "Skip Intro (pill click)",
