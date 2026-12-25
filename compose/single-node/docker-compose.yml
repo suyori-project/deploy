@@ -96,7 +96,7 @@ services:
       - providers
 
   client-web:
-    image: ghcr.io/suyori-project/client-web@sha256:9896c9beb155494a5bb1da14c54f7fee5dc38bffe1d43e4143a0afc6927bf44a
+    image: ghcr.io/suyori-project/client-web@sha256:1976044543d9185b3b2b02ae77d17ddfbec6450f947dfe003e026bd9ef1eeb70
     restart: unless-stopped
     depends_on:
       - core
