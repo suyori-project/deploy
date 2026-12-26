@@ -145,7 +145,7 @@ services:
     volumes:
       - ${E2E_RUNTIME_DIR:?}/web/auth.conf:/etc/nginx/conf.d/auth.conf:ro
       - ${E2E_RUNTIME_DIR:?}/web:/etc/suyori-test:ro
-    image: ghcr.io/suyori-project/client-web@sha256:1976044543d9185b3b2b02ae77d17ddfbec6450f947dfe003e026bd9ef1eeb70
+    image: ghcr.io/suyori-project/client-web@sha256:eca9dda681b7dfa72691eb30cf823697cf69af142f7549b1cbde433ae046d650
     depends_on:
       - core
       - media-relay

@@ -82,8 +82,8 @@ components:
 
   - name: client-web
     repository: https://github.com/suyori-project/client-web
-    commit: c4edb006ce290ceb269b23728ab7c6111a06e011
-    image: ghcr.io/suyori-project/client-web@sha256:1976044543d9185b3b2b02ae77d17ddfbec6450f947dfe003e026bd9ef1eeb70
+    commit: aa0610440f664919d87ff8ceb7f73db6394acec0
+    image: ghcr.io/suyori-project/client-web@sha256:eca9dda681b7dfa72691eb30cf823697cf69af142f7549b1cbde433ae046d650
     version: "1.2.0"
     contract_version: "v1"
     license_spdx: "AGPL-3.0-or-later"
