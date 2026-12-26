@@ -40,6 +40,11 @@ export default class SuiteReporter implements Reporter {
       step?.category ?? "test",
       location(result.error?.location ?? step?.location ?? test.location),
     );
+    for (const ann of test.annotations) {
+      if (ann.type === "sanitized-diag" && ann.description) {
+        console.error("Diag:", ann.description);
+      }
+    }
   }
 
   onError(error: TestError) {

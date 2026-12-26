@@ -317,10 +317,10 @@ test.describe.serial("WebGPU playback reliability, stall recovery & worker budge
 
         // Zero page or console errors prior to intentional fault injection.
         if (errors.length > 0) {
-          console.error(
-            "[webgpu.spec.ts] Unexpected browser errors:",
-            sanitizedConsoleErrors.join(" | "),
-          );
+          test.info().annotations.push({
+            type: "sanitized-diag",
+            description: sanitizedConsoleErrors.join(" | "),
+          });
         }
         expect(errors).toEqual([]);
 
