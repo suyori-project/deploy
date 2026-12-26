@@ -7,6 +7,7 @@
     "test:phase2": "playwright test phase2.spec.ts",
     "test:remux": "playwright test remux.spec.ts",
     "test:versions": "playwright test fallback.spec.ts profiles.spec.ts versions.spec.ts",
+    "test:m17": "playwright test mobile-touch.spec.ts hls-lifecycle.spec.ts",
     "test:ecosystem": "playwright test ecosystem.spec.ts",
     "test:resolution": "playwright test resolution.spec.ts",
     "test:discovery": "playwright test discovery.spec.ts",

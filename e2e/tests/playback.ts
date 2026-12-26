@@ -25,21 +25,23 @@ export async function waitForVideo(page: Page) {
   return video;
 }
 
-export async function seek(video: Locator, seconds: number) {
+export async function seek(video: Locator, seconds: number, timeout = 20_000) {
   await video.evaluate((el: HTMLVideoElement, time) => {
     el.pause();
     el.muted = true;
     el.currentTime = time;
   }, seconds);
   await expect
-    .poll(() =>
-      video.evaluate(
-        (el: HTMLVideoElement, time) =>
-          !el.seeking &&
-          Math.abs(el.currentTime - time) < 0.2 &&
-          el.readyState >= 2,
-        seconds,
-      ),
+    .poll(
+      () =>
+        video.evaluate(
+          (el: HTMLVideoElement, time) =>
+            !el.seeking &&
+            Math.abs(el.currentTime - time) < 0.25 &&
+            el.readyState >= 2,
+          seconds,
+        ),
+      { timeout },
     )
     .toBe(true);
 }

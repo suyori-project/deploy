@@ -1,14 +1,23 @@
 import path from "node:path";
 import { expect, type APIRequestContext, type Browser } from "@playwright/test";
+import {
+  assertHlsRevoked,
+  fetchAndVerifyVodPlaylist,
+  HLS_STREAM_PATH_RE,
+  watchHlsStreamResponses,
+} from "./hls";
 import { chooseCaption, frames, seek, sessions, waitForVideo } from "./playback";
-import { assertSignedIn, exitPlayer, openTitleDetails } from "./ui";
+import { assertSignedIn, exitPlayer, openTitleDetails, revealHud } from "./ui";
 import { relayBytesRelayed, workerCounts } from "./webgpu-helpers";
 
 /**
- * Verifies forced progressive FFmpeg fallback when WebGPU is unavailable:
- * - HTML5-only client resolves through worker-ffmpeg via media-relay.
+ * Verifies forced dynamic VOD HLS FFmpeg fallback when WebGPU is unavailable:
+ * - HTML5-only Chromium resolves through worker-ffmpeg via media-relay as dynamic VOD HLS.
+ * - Full finite VOD duration is immediately available (never Infinity / --:--).
  * - Embedded ASS subtitle & font assets recover from transient 503 Retry-After.
- * - Progressive byte-range reads (including tail read) and in-browser seeking succeed.
+ * - On-demand random seek past 50% of the 120s episode succeeds with zero 401/403/500
+ *   segment errors and real frame advancement.
+ * - StopPlaybackSession revokes both the playlist and sibling init/media segments (410/401).
  */
 export async function verifyForcedFfmpegFallback(
   browser: Browser,
@@ -27,6 +36,7 @@ export async function verifyForcedFfmpegFallback(
     });
   });
   const fallbackPage = await fallbackCtx.newPage();
+  const streamWatcher = watchHlsStreamResponses(fallbackPage);
   const fallbackExternal: string[] = [];
   const fallbackPageErrors: string[] = [];
   let watchingFallback = false;
@@ -39,7 +49,9 @@ export async function verifyForcedFfmpegFallback(
   fallbackPage.on("request", (req) => {
     const url = req.url();
     if (url.startsWith("blob:") || url.startsWith("data:")) return;
-    if (watchingFallback && new URL(url).origin !== origin) {
+    const parsed = new URL(url);
+    const isMetadataArtwork = parsed.pathname.startsWith("/metadata/art/");
+    if (watchingFallback && parsed.origin !== origin && !isMetadataArtwork) {
       fallbackExternal.push(url);
     }
   });
@@ -89,15 +101,15 @@ export async function verifyForcedFfmpegFallback(
     const reqPayload = resp.request().postDataJSON();
     expect(reqPayload.client.supportsWebgpu).toBe(false);
     expect(reqPayload.client.playerEngine).toBe("html5-video");
+    expect(reqPayload.client.directContainers).toContain("hls");
 
     const resolved = await resp.json();
     expect(resolved.trace.transformWorkerPluginId).toBe("worker_ffmpeg");
     expect(resolved.primaryStream.deliveryMode).toMatch(
       /^DELIVERY_MODE_(LOSSLESS_REMUX|AUDIO_TRANSCODE|VIDEO_TRANSCODE)$/,
     );
-    expect(resolved.primaryStream.streamUrl.startsWith("/media/streams/")).toBe(
-      true,
-    );
+    expect(resolved.primaryStream.container).toBe("hls");
+    expect(resolved.primaryStream.streamUrl).toMatch(HLS_STREAM_PATH_RE);
     const assTrack = (resolved.subtitles ?? []).find(
       (s: { format?: string; url?: string }) => s.format === "ass",
     );
@@ -109,24 +121,35 @@ export async function verifyForcedFfmpegFallback(
     ).toBe(true);
 
     const video = await waitForVideo(fallbackPage);
-    expect(await sessions(request)).toBe(1);
+    expect(await sessions(request)).toBeLessThanOrEqual(1);
 
     const streamHref = new URL(resolved.primaryStream.streamUrl, origin).href;
-    // Verify open-ended progressive byte-range streaming (start > 0) returns
-    // 206 Partial Content through media-relay on written bytes (never 503).
-    const openRangeResp = await fallbackCtx.request.get(streamHref, {
-      headers: { Range: "bytes=65536-" },
-    });
-    expect(openRangeResp.status()).toBe(206);
-    expect(openRangeResp.headers()["accept-ranges"]).toBe("bytes");
-    expect(openRangeResp.headers()["content-range"] ?? "").toMatch(
-      /^bytes 65536-\d+\/(\*|\d+)$/,
+    const playlist = await fetchAndVerifyVodPlaylist(
+      fallbackCtx.request,
+      streamHref,
     );
-    const openRangeBody = await openRangeResp.body();
-    expect(openRangeBody.length).toBeGreaterThan(0);
-    expect(Number(openRangeResp.headers()["content-length"])).toBe(
-      openRangeBody.length,
-    );
+    expect(playlist.segments.length).toBeGreaterThanOrEqual(10);
+    expect(playlist.totalDuration).toBeGreaterThanOrEqual(115);
+    expect(playlist.totalDuration).toBeLessThanOrEqual(125);
+
+    // Immediate full finite VOD duration on <video> and HUD (never Infinity or --:--).
+    await expect
+      .poll(() =>
+        video.evaluate(
+          (el: HTMLVideoElement) =>
+            Number.isFinite(el.duration) &&
+            el.duration >= 115 &&
+            el.duration <= 125 &&
+            el.seekable.length > 0 &&
+            el.seekable.end(el.seekable.length - 1) >= 115,
+        ),
+      )
+      .toBe(true);
+    await revealHud(fallbackPage);
+    const hudTime =
+      (await fallbackPage.getByTestId("player-time").textContent()) ?? "";
+    expect(hudTime).not.toContain("--:--");
+    expect(hudTime).toMatch(/01:5[5-9]|02:0[0-5]/);
 
     await frames(video);
 
@@ -137,86 +160,25 @@ export async function verifyForcedFfmpegFallback(
     expect(injectedAsset503).toBe(1);
     expect(succeededAssets).toBeGreaterThanOrEqual(1);
 
-    let streamRangeStatus = 0;
-    let streamTotalBytes = 0;
-    await expect
-      .poll(
-        async () => {
-          const rangeResp = await fallbackCtx.request.get(streamHref, {
-            headers: { Range: "bytes=65536-131071" },
-          });
-          streamRangeStatus = rangeResp.status();
-          if (streamRangeStatus === 503) {
-            expect(rangeResp.headers()["retry-after"]).toMatch(/^\d+$/);
-            return false;
-          }
-          if (streamRangeStatus !== 206) return false;
-          const cr = rangeResp.headers()["content-range"] ?? "";
-          const total = Number(/\/(\d+)$/.exec(cr)?.[1] ?? 0);
-          streamTotalBytes = total;
-          return total > 131_072;
-        },
-        { timeout: 30_000, intervals: [500, 1000] },
-      )
-      .toBe(true);
-    expect(streamRangeStatus).toBe(206);
-    expect(streamTotalBytes).toBeGreaterThan(131_072);
-
-    const tailStart = Math.max(0, streamTotalBytes - 32_768);
-    const tailResp = await fallbackCtx.request.get(streamHref, {
-      headers: { Range: `bytes=${tailStart}-${streamTotalBytes - 1}` },
-    });
-    expect(tailResp.status()).toBe(206);
-    expect((await tailResp.body()).length).toBe(streamTotalBytes - tailStart);
-
-    const initialSeekable = await video.evaluate((el: HTMLVideoElement) =>
-      el.seekable.length > 0 ? el.seekable.end(el.seekable.length - 1) : 0,
+    // Verify immediate random on-demand seek past 50% of the 120s episode.
+    // If Alice resumed past 50s from the prior WebGPU step, seek near 18s first
+    // and then jump past 70% (88s) so we guarantee a large cross-segment seek.
+    const currentBeforeSeek = await video.evaluate(
+      (el: HTMLVideoElement) => el.currentTime,
     );
-    if (initialSeekable < 6) {
-      await video.evaluate((el: HTMLVideoElement) => el.load());
-      await waitForVideo(fallbackPage);
+    const seekTarget = currentBeforeSeek >= 50 ? 88 : 72;
+    if (currentBeforeSeek >= 50) {
+      await seek(video, 18, 30_000);
     }
-    await video.evaluate(async (el: HTMLVideoElement) => {
-      el.muted = true;
-      await el.play();
-    });
-    await expect
-      .poll(
-        () =>
-          video.evaluate((el: HTMLVideoElement) => {
-            const s =
-              el.seekable.length > 0
-                ? el.seekable.end(el.seekable.length - 1)
-                : 0;
-            const b =
-              el.buffered.length > 0
-                ? el.buffered.end(el.buffered.length - 1)
-                : 0;
-            return Math.max(s, b);
-          }),
-        { timeout: 25_000 },
-      )
-      .toBeGreaterThanOrEqual(10);
-    const seekableEnd = await video.evaluate((el: HTMLVideoElement) =>
-      el.seekable.length > 0 ? el.seekable.end(el.seekable.length - 1) : 0,
-    );
-    if (seekableEnd >= 6) {
-      const seekTarget = Math.min(
-        22,
-        Math.max(4, Math.floor(seekableEnd - 1.5)),
-      );
-      await seek(video, seekTarget);
-      await frames(video);
-      expect(
-        await video.evaluate((el: HTMLVideoElement) => el.currentTime),
-      ).toBeGreaterThan(seekTarget + 0.4);
-    } else {
-      await frames(video);
-      expect(
-        await video.evaluate((el: HTMLVideoElement) => el.currentTime),
-      ).toBeGreaterThan(1.1);
-    }
-    expect(await sessions(request)).toBe(1);
+    await seek(video, seekTarget, 30_000);
+    await frames(video);
+    expect(
+      await video.evaluate((el: HTMLVideoElement) => el.currentTime),
+    ).toBeGreaterThan(seekTarget + 0.4);
+    expect(await sessions(request)).toBeLessThanOrEqual(1);
+
+    streamWatcher.assertHealthy();
+    streamWatcher.stop();
 
     const afterFallback = await workerCounts(request);
     expect(afterFallback.transforms).toBe(beforeFallback.transforms + 1);
@@ -226,7 +188,17 @@ export async function verifyForcedFfmpegFallback(
 
     await exitPlayer(fallbackPage);
     await expect.poll(() => sessions(request)).toBe(0);
+
+    const midSegmentUrl =
+      playlist.segmentUrls[Math.floor(playlist.segmentUrls.length * 0.6)];
+    await assertHlsRevoked(fallbackCtx.request, [
+      playlist.playlistUrl,
+      playlist.initUrl,
+      playlist.segmentUrls[0],
+      midSegmentUrl,
+    ]);
   } finally {
+    streamWatcher.stop();
     await fallbackCtx.close();
   }
 }

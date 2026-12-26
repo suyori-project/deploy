@@ -73,6 +73,7 @@ test("Probe two audio tracks and ASS, decode distinct preview tiles, then revoke
     return {
       limit: value('slots{pool="playback"}'),
       active: value('slots_in_use{pool="playback"}'),
+      previewSlots: value('slots_in_use{pool="preview"}'),
       inspecting: value('slots_in_use{pool="probe"}'),
       probes: succeeded("probe"),
       previews: succeeded("preview"),
@@ -212,7 +213,8 @@ test("Probe two audio tracks and ASS, decode distinct preview tiles, then revoke
     try {
       const live = await metrics();
       expect(live).toMatchObject({
-        active: baselineAfterResolve.active + 1,
+        active: baselineAfterResolve.active,
+        previewSlots: baselineAfterResolve.previewSlots + 1,
         inspecting: 0,
         probes: baselineAfterResolve.probes + 1,
         previews: baselineAfterResolve.previews + 1,
@@ -271,6 +273,7 @@ test("Probe two audio tracks and ASS, decode distinct preview tiles, then revoke
     }
     expect(await metrics()).toMatchObject({
       active: baselineAfterResolve.active,
+      previewSlots: baselineAfterResolve.previewSlots,
       inspecting: 0,
       stops: baselineAfterResolve.stops + 1,
     });

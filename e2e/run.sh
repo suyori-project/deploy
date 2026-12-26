@@ -269,6 +269,8 @@ if [[ "$E2E_BROWSER" == firefox ]]; then
 fi
 echo "=== Verifying profiles, Matroska, quick filters, manual versions and offline replay in $E2E_BROWSER ==="
 compose --profile test run --rm playwright npm run test:versions
+echo "=== Verifying mobile touch controls and HLS session preemption lifecycle in $E2E_BROWSER ==="
+compose --profile test run --rm playwright npm run test:m17
 if [[ "$E2E_BROWSER" == chromium ]]; then
   echo "=== Running multi-viewport visual verification gate in $E2E_BROWSER ==="
   compose --profile test run --rm playwright npm run test:visual

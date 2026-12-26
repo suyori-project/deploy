@@ -1,6 +1,6 @@
 import path from "node:path";
 import { expect, test } from "@playwright/test";
-import { sessions, watchErrors } from "./playback";
+import { sessions } from "./playback";
 import {
   assertSignedIn,
   exitPlayer,
@@ -13,6 +13,7 @@ import {
   assertPostSeekPresentation,
   assertVisualSeekChange,
   ProgressRpcTracker,
+  readFramesPresented,
   sampleVideoCanvasPixels,
   waitForFramesPresentedAbove,
 } from "./webgpu-canvas";
@@ -57,8 +58,37 @@ test.describe.serial("WebGPU playback reliability, stall recovery & worker budge
       });
       const page = await context.newPage();
       const pageErrors: string[] = [];
-      page.on("pageerror", () => pageErrors.push("uncaught exception"));
-      const errors = watchErrors(page);
+      const errors: string[] = [];
+      const sanitizedConsoleErrors: string[] = [];
+      page.on("pageerror", (err) => {
+        pageErrors.push("uncaught exception");
+        errors.push("uncaught exception");
+        sanitizedConsoleErrors.push(`pageerror: ${String(err.name || "Error")}`);
+      });
+      page.on("console", (msg) => {
+        if (msg.type() !== "error") return;
+        const text = msg.text();
+        const locUrl = msg.location().url ?? "";
+        // @aiostreams/webgpu-player warmUp() probes optional local WASM decoders with
+        // fetch(..., { cache: "only-if-cached" }); Chromium logs net::ERR_CACHE_MISS
+        // for uncached optional decoders even though the promise rejection is caught.
+        if (
+          text.includes("net::ERR_CACHE_MISS") &&
+          locUrl.includes("/webgpu-player/wgpud/")
+        ) {
+          return;
+        }
+        errors.push("console error");
+        const clean = text
+          .replace(/https?:\/\/\S+/g, "<url>")
+          .replace(/\/media\/\S+/g, "/media/<redacted>")
+          .replace(
+            /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi,
+            "<uuid>",
+          )
+          .slice(0, 140);
+        sanitizedConsoleErrors.push(`console.error: ${clean}`);
+      });
       const progressTracker = new ProgressRpcTracker(page);
       const externalRequests: string[] = [];
       const mediaRequests: Array<{ url: string; range: string | null }> = [];
@@ -76,7 +106,9 @@ test.describe.serial("WebGPU playback reliability, stall recovery & worker budge
           parsed.host === expectedOrigin.host &&
           parsed.pathname.startsWith("/ws/watch-together/");
         const isMetadataArtwork =
-          req.resourceType() === "image" &&
+          (req.resourceType() === "image" ||
+            req.resourceType() === "other" ||
+            req.resourceType() === "fetch") &&
           parsed.pathname.startsWith("/metadata/art/");
         if (
           watchingPlayback &&
@@ -165,11 +197,23 @@ test.describe.serial("WebGPU playback reliability, stall recovery & worker budge
         const count1 = await waitForFramesPresentedAbove(page, 1, 60_000);
         const sample1 = await sampleVideoCanvasPixels(page);
         assertNonBlackVideoFrame(sample1, "Initial WebGPU presentation");
+        const secAfterSample1 = await parsePlayerSeconds(page);
+        const framesAfterSample1 = await readFramesPresented(page);
 
-        const count2 = await waitForFramesPresentedAbove(page, count1, 30_000);
-        expect(count2).toBeGreaterThan(count1);
+        // Wait for both presented frames AND player clock to advance >= 2s AFTER sample1
+        // so FFmpeg's testsrc 1-second counter is guaranteed to have visibly changed.
+        const count2 = await waitForFramesPresentedAbove(
+          page,
+          Math.max(count1, framesAfterSample1) + 5,
+          30_000,
+        );
+        expect(count2).toBeGreaterThan(framesAfterSample1);
+        await expect
+          .poll(() => parsePlayerSeconds(page), { timeout: 20_000 })
+          .toBeGreaterThanOrEqual(
+            Number.isFinite(secAfterSample1) ? secAfterSample1 + 2 : 2,
+          );
         expect(await playerEl.getAttribute("data-engine")).toBe("webgpu");
-        await page.waitForTimeout(1_200);
         const sample2 = await sampleVideoCanvasPixels(page);
         assertVisualSeekChange(
           sample1,
@@ -290,12 +334,31 @@ test.describe.serial("WebGPU playback reliability, stall recovery & worker budge
         );
         const pausedAfter = await parsePlayerSeconds(page);
         expect(Math.abs(pausedAfter - pausedBefore)).toBeLessThanOrEqual(2);
+        // Allow SwiftShader swapchain one settle tick after paused version switch.
+        let postSwitchSample = await sampleVideoCanvasPixels(page);
+        if (postSwitchSample.nonBlackRatio < 0.45) {
+          await expect
+            .poll(
+              async () => {
+                postSwitchSample = await sampleVideoCanvasPixels(page);
+                return postSwitchSample.nonBlackRatio;
+              },
+              { timeout: 8_000, intervals: [300, 500] },
+            )
+            .toBeGreaterThanOrEqual(0.45);
+        }
         assertNonBlackVideoFrame(
-          await sampleVideoCanvasPixels(page),
+          postSwitchSample,
           "Post-version-switch paused WebGPU frame",
         );
 
         // Zero page or console errors prior to intentional fault injection.
+        if (errors.length > 0) {
+          test.info().annotations.push({
+            type: "sanitized-diag",
+            description: sanitizedConsoleErrors.join(" | "),
+          });
+        }
         expect(errors).toEqual([]);
 
         // Hardened timeline seek (65%) under simulated slow network + transient 503 Retry-After.
