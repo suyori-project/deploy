@@ -114,7 +114,7 @@ test.describe("Phase 2: Post-restart persistence, playback, sync-back & ops-ui",
     await verifyTrackPickerPipIsolation(alicePage, video);
 
     await frames(video);
-    await styledSubtitles(alicePage, video);
+    await styledSubtitles(alicePage, video, { verifyLock: true });
     await roomSync(browser, alicePage, video, STATE_DIR);
     await chooseCaption(alicePage, /SRT/i);
     await video.evaluate((v: HTMLVideoElement) => {
@@ -153,8 +153,20 @@ test.describe("Phase 2: Post-restart persistence, playback, sync-back & ops-ui",
       v.pause();
     });
 
-    expect((await watched).status()).toBe(200);
+    const watchedResp = await watched;
+    expect(watchedResp.status()).toBe(200);
+    expect((await watchedResp.json()).autoMarkedWatched).toBe(true);
     await exitPlayer(alicePage);
+
+    // Verify immediate live scrobble reflection on Title Details without reload
+    await expect(
+      alicePage
+        .locator('[data-testid="episode-button"][data-episode-number="1"]')
+        .getByLabel("Watched"),
+    ).toBeVisible();
+    await expect(alicePage.getByTestId("detail-play-button")).toContainText(
+      /Resume\s+(?:Ep\s*2|S\d+E0*2)/i,
+    );
 
     // 6. Verify real outbound progress sync-back recorded on AniList fixture
     await expect

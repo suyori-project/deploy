@@ -13,6 +13,7 @@ import {
 } from "./hls";
 import {
   assertAssCuePixels,
+  assertAssOverlayLockedToVideo,
   chooseCaption,
   frames,
   seek,
@@ -119,6 +120,7 @@ test("Firefox decodes and seeks dynamic VOD HLS remux through media-relay, prese
       true,
     );
     const playlist = await fetchAndVerifyVodPlaylist(ctx.request, url.href);
+    expect(playlist.segments.length).toBeGreaterThanOrEqual(4);
     expect(Math.abs(playlist.totalDuration - 16)).toBeLessThan(0.5);
 
     // Immediate full finite VOD duration (NOT Infinity / --:--).
@@ -211,6 +213,10 @@ test("Firefox decodes and seeks dynamic VOD HLS remux through media-relay, prese
     // automatically without needing a manual TrackPicker toggle or seek.
     await frames(player);
     await assertAssCuePixels(page, "first");
+
+    // Verify strict 1:1 ASS overlay lock (0px shift) across HUD hidden, HUD visible,
+    // and TrackPickerPopover open states.
+    await assertAssOverlayLockedToVideo(page, player);
 
     // Verify disablePictureInPicture and clean TrackPickerPopover close while playing.
     await verifyTrackPickerPipIsolation(page, player);

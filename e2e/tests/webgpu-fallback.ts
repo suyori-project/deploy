@@ -128,7 +128,7 @@ export async function verifyForcedFfmpegFallback(
       fallbackCtx.request,
       streamHref,
     );
-    expect(playlist.segments.length).toBeGreaterThanOrEqual(10);
+    expect(playlist.segments.length).toBeGreaterThanOrEqual(25);
     expect(playlist.totalDuration).toBeGreaterThanOrEqual(115);
     expect(playlist.totalDuration).toBeLessThanOrEqual(125);
 

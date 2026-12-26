@@ -1,6 +1,6 @@
 apiVersion: suyori.io/v1
 kind: ReleaseBillOfMaterials
-release_train: "1.2.2"
+release_train: "1.2.3"
 contract_version: "v1"
 
 components:
@@ -56,9 +56,9 @@ components:
   # Core server, clients, diagnostics, bridges, worker, operator, and tooling
   - name: core
     repository: https://github.com/suyori-project/core
-    commit: 0dbea998f49f3f91604a559db3bf90114225d4c6
-    image: ghcr.io/suyori-project/core@sha256:6c98282b24f769dfa43490fc079660cd7740d0620073e20895a3f9da2f495cf0
-    version: "1.2.0"
+    commit: 1f904a06970b7487788fbe2acddb1d429a8fc1b3
+    image: ghcr.io/suyori-project/core@sha256:caeec5b6d644169d829f46e4d5bf19d2302301a61534b2bb38afb522ea915f5e
+    version: "1.2.3"
     contract_version: "v1"
     license_spdx: "AGPL-3.0-or-later"
     category: server
@@ -82,9 +82,9 @@ components:
 
   - name: client-web
     repository: https://github.com/suyori-project/client-web
-    commit: d6473b318712525ec0748aa29f6df87f60ef4d24
-    image: ghcr.io/suyori-project/client-web@sha256:71f86d5f6f896d906ab8965a162744e455ed490b8ba5770e3eb608040e6c7fda
-    version: "1.2.2"
+    commit: de2654dfef48053f68a41173a51be77813612d34
+    image: ghcr.io/suyori-project/client-web@sha256:98ce2c76d74b4b44a8343540ebeb5d926b479adfa13971b10bd04a981cd2f539
+    version: "1.2.3"
     contract_version: "v1"
     license_spdx: "AGPL-3.0-or-later"
     category: client
@@ -99,8 +99,8 @@ components:
 
   - name: client-android
     repository: https://github.com/suyori-project/client-android
-    commit: 397ff8532641c76de2987cd4239f9c9ed1c2c466
-    version: "1.2.0"
+    commit: 8e9ab56b62b188c25dc90f72159f1092f2e7554e
+    version: "1.2.3"
     contract_version: "v1"
     license_spdx: "GPL-3.0-or-later"
     category: client
@@ -124,7 +124,7 @@ components:
 
   - name: deploy
     repository: https://github.com/suyori-project/deploy
-    version: "1.2.2"
+    version: "1.2.3"
     contract_version: "v1"
     license_spdx: "Apache-2.0"
     category: deploy
@@ -140,9 +140,9 @@ components:
 
   - name: worker-ffmpeg
     repository: https://github.com/suyori-project/worker-ffmpeg
-    commit: 24ac6aeed134ce18af648c83223fea93d26a7843
-    image: ghcr.io/suyori-project/worker-ffmpeg@sha256:025fe210e926809b0164f3d17f43ac3142264b9888373628d59f9fa8db78c771
-    version: "1.2.2"
+    commit: f9e5049e506f1ff0e623491395267a3ccc4718b4
+    image: ghcr.io/suyori-project/worker-ffmpeg@sha256:a4dc835913d1454bf60c3402b2871f7a9a65afbf97171ee02f49787f1e89b5e5
+    version: "1.2.3"
     contract_version: "v1"
     license_spdx: "AGPL-3.0-or-later"
     category: plugin-playback-transform

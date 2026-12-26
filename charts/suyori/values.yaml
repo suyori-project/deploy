@@ -2,7 +2,7 @@ replicaCount: 2
 
 image:
   repository: ghcr.io/suyori-project/core
-  digest: "sha256:6c98282b24f769dfa43490fc079660cd7740d0620073e20895a3f9da2f495cf0"
+  digest: "sha256:caeec5b6d644169d829f46e4d5bf19d2302301a61534b2bb38afb522ea915f5e"
   pullPolicy: IfNotPresent
 
 service:
