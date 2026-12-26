@@ -1,6 +1,6 @@
 apiVersion: suyori.io/v1
 kind: ReleaseBillOfMaterials
-release_train: "1.2.1"
+release_train: "1.2.2"
 contract_version: "v1"
 
 components:
@@ -82,9 +82,9 @@ components:
 
   - name: client-web
     repository: https://github.com/suyori-project/client-web
-    commit: 7bd6e868c94eb9a8c06938c07ceee0556ed718c7
-    image: ghcr.io/suyori-project/client-web@sha256:1279065ef54561810cfe12683e3c3492e0c45377c99ad3e191055ba36a664831
-    version: "1.2.1"
+    commit: d6473b318712525ec0748aa29f6df87f60ef4d24
+    image: ghcr.io/suyori-project/client-web@sha256:71f86d5f6f896d906ab8965a162744e455ed490b8ba5770e3eb608040e6c7fda
+    version: "1.2.2"
     contract_version: "v1"
     license_spdx: "AGPL-3.0-or-later"
     category: client
@@ -124,7 +124,7 @@ components:
 
   - name: deploy
     repository: https://github.com/suyori-project/deploy
-    version: "1.2.1"
+    version: "1.2.2"
     contract_version: "v1"
     license_spdx: "Apache-2.0"
     category: deploy
@@ -140,9 +140,9 @@ components:
 
   - name: worker-ffmpeg
     repository: https://github.com/suyori-project/worker-ffmpeg
-    commit: 7f3d4f9e08c1c3d6d75b03da3706150d76ecfca7
-    image: ghcr.io/suyori-project/worker-ffmpeg@sha256:5d4956db981552a639ac0afe248702d77d19c7f2b3a5e0898be89833cbed890c
-    version: "1.2.1"
+    commit: 24ac6aeed134ce18af648c83223fea93d26a7843
+    image: ghcr.io/suyori-project/worker-ffmpeg@sha256:025fe210e926809b0164f3d17f43ac3142264b9888373628d59f9fa8db78c771
+    version: "1.2.2"
     contract_version: "v1"
     license_spdx: "AGPL-3.0-or-later"
     category: plugin-playback-transform

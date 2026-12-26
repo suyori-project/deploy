@@ -5,6 +5,7 @@ import {
   clearLibraryFields,
   frames,
   styledSubtitles,
+  verifyTrackPickerPipIsolation,
   waitForVideo,
   watchErrors,
 } from "./playback";
@@ -107,6 +108,10 @@ test.describe("Phase 2: Post-restart persistence, playback, sync-back & ops-ui",
       { timeout: 6_000 },
     );
     await revealHud(alicePage);
+
+    // Verify disablePictureInPicture isolation while TrackPickerPopover is open
+    // (and when document.pictureInPictureEnabled is false), plus clean close via ×.
+    await verifyTrackPickerPipIsolation(alicePage, video);
 
     await frames(video);
     await styledSubtitles(alicePage, video);
