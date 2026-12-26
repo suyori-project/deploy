@@ -140,8 +140,8 @@ components:
 
   - name: worker-ffmpeg
     repository: https://github.com/suyori-project/worker-ffmpeg
-    commit: 39f010887fa6a62703efcb8da11247c51eb7089d
-    image: ghcr.io/suyori-project/worker-ffmpeg@sha256:c2785f7f688c9b5135a21f3f9a815862cced704cf81bfb2a05e5d1ed908c76ba
+    commit: 78769e3df46bb656c1caaae5834096859460a91b
+    image: ghcr.io/suyori-project/worker-ffmpeg@sha256:81834cb672919137b9c63678b965a5a9d969ef5d4fd4571be3e01d3c8fc089a4
     version: "1.2.4"
     contract_version: "v1"
     license_spdx: "AGPL-3.0-or-later"

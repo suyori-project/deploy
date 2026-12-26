@@ -70,7 +70,7 @@ services:
     network_mode: service:e2e-fixtures
 
   worker-ffmpeg:
-    image: ghcr.io/suyori-project/worker-ffmpeg@sha256:c2785f7f688c9b5135a21f3f9a815862cced704cf81bfb2a05e5d1ed908c76ba
+    image: ghcr.io/suyori-project/worker-ffmpeg@sha256:81834cb672919137b9c63678b965a5a9d969ef5d4fd4571be3e01d3c8fc089a4
     environment:
       SUYORI_WORKER_PUBLIC_BASE_URL: "http://worker-ffmpeg:8081"
       SUYORI_MEDIA_RELAY_ORIGIN: "http://media-relay:8082"
