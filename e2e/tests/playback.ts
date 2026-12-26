@@ -235,7 +235,136 @@ export async function verifyTrackPickerPipIsolation(
   expect(postClose.paused).toBe(false);
 }
 
-export async function styledSubtitles(page: Page, video: Locator) {
+export async function assertAssOverlayLockedToVideo(
+  page: Page,
+  video: Locator,
+) {
+  const overlay = page.getByTestId("ass-overlay");
+  const playerStage = page.getByTestId("cinema-player");
+  await expect(overlay).toBeVisible();
+
+  const readGeometry = () =>
+    page.evaluate(() => {
+      const layer = document.querySelector<HTMLCanvasElement>(
+        '[data-testid="ass-overlay"]',
+      );
+      const vid = document.querySelector<HTMLVideoElement>(
+        '[data-testid="player-video"]',
+      );
+      if (!layer || !vid) return null;
+      const o = layer.getBoundingClientRect();
+      const v = vid.getBoundingClientRect();
+      const style = getComputedStyle(layer);
+      let content = {
+        left: v.left,
+        top: v.top,
+        width: v.width,
+        height: v.height,
+      };
+      if (vid.videoWidth > 0 && vid.videoHeight > 0 && v.width > 0 && v.height > 0) {
+        const videoAspect = vid.videoWidth / vid.videoHeight;
+        const boxAspect = v.width / v.height;
+        if (videoAspect > boxAspect) {
+          const renderedHeight = v.width / videoAspect;
+          content = {
+            left: v.left,
+            top: v.top + (v.height - renderedHeight) / 2,
+            width: v.width,
+            height: renderedHeight,
+          };
+        } else {
+          const renderedWidth = v.height * videoAspect;
+          content = {
+            left: v.left + (v.width - renderedWidth) / 2,
+            top: v.top,
+            width: renderedWidth,
+            height: v.height,
+          };
+        }
+      }
+      return {
+        overlay: { left: o.left, top: o.top, width: o.width, height: o.height },
+        video: { left: v.left, top: v.top, width: v.width, height: v.height },
+        content,
+        objectFit: style.objectFit,
+        zIndex: style.zIndex,
+      };
+    });
+
+  const assertAlignedToVideo = (
+    geom: NonNullable<Awaited<ReturnType<typeof readGeometry>>>,
+    label: string,
+  ) => {
+    expect(geom.objectFit, `${label}: object-fit`).toBe("contain");
+    expect(geom.zIndex, `${label}: z-index`).toBe("3");
+    expect(geom.overlay.width).toBeGreaterThan(100);
+    expect(geom.overlay.height).toBeGreaterThan(50);
+    const matchesTarget = (target: typeof geom.video) =>
+      (["left", "top", "width", "height"] as const).every(
+        (key) => Math.abs(geom.overlay[key] - target[key]) <= 1.0,
+      );
+    expect(
+      matchesTarget(geom.content) || matchesTarget(geom.video),
+      `${label}: ASS overlay ${JSON.stringify(geom.overlay)} diverged from video frame ${JSON.stringify(geom.content)} / ${JSON.stringify(geom.video)}`,
+    ).toBe(true);
+  };
+
+  // 1. HUD hidden during active playback.
+  await video.evaluate(async (el: HTMLVideoElement) => {
+    el.muted = true;
+    if (el.currentTime > 6) el.currentTime = 1.5;
+    if (el.paused) await el.play();
+  });
+  await expect(playerStage).toHaveAttribute("data-popover-open", "false");
+  await expect(playerStage).toHaveAttribute("data-hud-visible", "false", {
+    timeout: 8_000,
+  });
+  const hiddenGeom = await readGeometry();
+  expect(hiddenGeom).not.toBeNull();
+  assertAlignedToVideo(hiddenGeom!, "HUD hidden");
+
+  // 2. HUD visible (paused so HUD stays open): strict 0px shift.
+  await video.evaluate((el: HTMLVideoElement) => {
+    el.pause();
+  });
+  await revealHud(page);
+  await expect(playerStage).toHaveAttribute("data-hud-visible", "true");
+  await expect(playerStage).toHaveAttribute("data-popover-open", "false");
+  const visibleGeom = await readGeometry();
+  expect(visibleGeom).not.toBeNull();
+  assertAlignedToVideo(visibleGeom!, "HUD visible");
+  for (const key of ["left", "top", "width", "height"] as const) {
+    expect(
+      Math.abs(visibleGeom!.overlay[key] - hiddenGeom!.overlay[key]),
+      `ASS overlay ${key} shifted when HUD revealed`,
+    ).toBeLessThanOrEqual(0.5);
+  }
+
+  // 3. TrackPickerPopover open: still strict 1:1 video lock (0px shift).
+  await page.getByTestId("player-tracks-button").click();
+  const popover = page.getByTestId("track-picker-popover");
+  await expect(popover).toBeVisible();
+  await expect(playerStage).toHaveAttribute("data-popover-open", "true");
+  const popoverGeom = await readGeometry();
+  expect(popoverGeom).not.toBeNull();
+  assertAlignedToVideo(popoverGeom!, "TrackPickerPopover open");
+  for (const key of ["left", "top", "width", "height"] as const) {
+    expect(
+      Math.abs(popoverGeom!.overlay[key] - hiddenGeom!.overlay[key]),
+      `ASS overlay ${key} shifted when TrackPickerPopover opened`,
+    ).toBeLessThanOrEqual(0.5);
+  }
+
+  await popover.getByRole("button", { name: "Close tracks" }).click();
+  await expect(popover).toHaveCount(0);
+  await expect(playerStage).toHaveAttribute("data-popover-open", "false");
+}
+
+export async function styledSubtitles(
+  page: Page,
+  video: Locator,
+  options?: { verifyLock?: boolean },
+) {
   await chooseCaption(page, /ASS/i);
   await seek(video, 2);
   const overlay = page.getByTestId("ass-overlay");
@@ -280,6 +409,9 @@ export async function styledSubtitles(page: Page, video: Locator) {
     .poll(() => video.evaluate((el: HTMLVideoElement) => el.currentTime))
     .toBeCloseTo(5, 1);
   await expect(skip).toBeHidden();
+  if (options?.verifyLock) {
+    await assertAssOverlayLockedToVideo(page, video);
+  }
   await chooseCaption(page, null);
   await expect(overlay).toHaveCount(0);
 }

@@ -47,3 +47,4 @@ jobs:
           python3 scripts/verify_images.py --bom bom/v1.2.0.yaml
           python3 scripts/verify_images.py --bom bom/v1.2.1.yaml
           python3 scripts/verify_images.py --bom bom/v1.2.2.yaml
+          python3 scripts/verify_images.py --bom bom/v1.2.3.yaml
