@@ -49,7 +49,9 @@ export async function verifyForcedFfmpegFallback(
   fallbackPage.on("request", (req) => {
     const url = req.url();
     if (url.startsWith("blob:") || url.startsWith("data:")) return;
-    if (watchingFallback && new URL(url).origin !== origin) {
+    const parsed = new URL(url);
+    const isMetadataArtwork = parsed.pathname.startsWith("/metadata/art/");
+    if (watchingFallback && parsed.origin !== origin && !isMetadataArtwork) {
       fallbackExternal.push(url);
     }
   });

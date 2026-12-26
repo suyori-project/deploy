@@ -105,7 +105,9 @@ test.describe.serial("WebGPU playback reliability, stall recovery & worker budge
           parsed.host === expectedOrigin.host &&
           parsed.pathname.startsWith("/ws/watch-together/");
         const isMetadataArtwork =
-          req.resourceType() === "image" &&
+          (req.resourceType() === "image" ||
+            req.resourceType() === "other" ||
+            req.resourceType() === "fetch") &&
           parsed.pathname.startsWith("/metadata/art/");
         if (
           watchingPlayback &&
