@@ -97,6 +97,144 @@ export async function chooseCaption(page: Page, format: RegExp | null) {
   await expect(popover).toHaveCount(0);
 }
 
+export async function assertAssCuePixels(
+  page: Page,
+  expected: "first" | "second",
+  timeout = 15_000,
+) {
+  const overlay = page.getByTestId("ass-overlay");
+  await expect(overlay).toBeVisible({ timeout });
+  await expect
+    .poll(
+      () =>
+        overlay.evaluate(
+          (layer: HTMLCanvasElement, cue: "first" | "second") => {
+            const rect = layer.getBoundingClientRect();
+            const player = document
+              .querySelector("video")
+              ?.getBoundingClientRect();
+            if (
+              !player ||
+              rect.width < 100 ||
+              rect.height < 50 ||
+              Math.min(rect.right, player.right) -
+                Math.max(rect.left, player.left) <
+                player.width * 0.75
+            ) {
+              return { ok: false, aligned: false, magenta: 0, cyanGreen: 0 };
+            }
+            const canvas = document.createElement("canvas");
+            canvas.width = layer.width;
+            canvas.height = layer.height;
+            const ctx = canvas.getContext("2d");
+            if (!ctx) {
+              return { ok: false, aligned: false, magenta: 0, cyanGreen: 0 };
+            }
+            ctx.drawImage(layer, 0, 0);
+            const rgba = ctx.getImageData(
+              0,
+              0,
+              canvas.width,
+              canvas.height,
+            ).data;
+            let magenta = 0;
+            let cyanGreen = 0;
+            for (let i = 0; i < rgba.length; i += 4) {
+              const r = rgba[i];
+              const g = rgba[i + 1];
+              const b = rgba[i + 2];
+              const a = rgba[i + 3];
+              if (a <= 100) continue;
+              if (r > 180 && g < 90 && b > 180) magenta++;
+              else if (r < 140 && g > 180 && b > 150) cyanGreen++;
+            }
+            const ok =
+              cue === "first"
+                ? magenta > 100 && cyanGreen === 0
+                : cyanGreen > 100 && magenta === 0;
+            return { ok, aligned: true, magenta, cyanGreen };
+          },
+          expected,
+        ),
+      {
+        timeout,
+        message: `Expected ASS overlay to render ${expected} cue cleanly`,
+      },
+    )
+    .toMatchObject({ ok: true, aligned: true });
+}
+
+export async function verifyTrackPickerPipIsolation(
+  page: Page,
+  video: Locator,
+) {
+  const pipEnabled = await page.evaluate(() =>
+    Boolean(document.pictureInPictureEnabled),
+  );
+  await expect(page.getByTestId("player-pip-button")).toHaveCount(
+    pipEnabled ? 1 : 0,
+  );
+  await expect
+    .poll(() =>
+      video.evaluate((el: HTMLVideoElement) =>
+        el.hasAttribute("disablepictureinpicture"),
+      ),
+    )
+    .toBe(!pipEnabled);
+
+  await video.evaluate(async (el: HTMLVideoElement) => {
+    el.muted = true;
+    if (el.currentTime > 7) el.currentTime = 1.5;
+    if (el.paused) await el.play();
+  });
+  await expect
+    .poll(() =>
+      video.evaluate(
+        (el: HTMLVideoElement) => !el.seeking && !el.paused && !el.ended,
+      ),
+    )
+    .toBe(true);
+
+  await revealHud(page);
+  await page.getByTestId("player-tracks-button").click();
+  const popover = page.getByTestId("track-picker-popover");
+  await expect(popover).toBeVisible();
+  await expect(page.getByTestId("cinema-player")).toHaveAttribute(
+    "data-popover-open",
+    "true",
+  );
+  await expect
+    .poll(() =>
+      video.evaluate((el: HTMLVideoElement) =>
+        el.hasAttribute("disablepictureinpicture"),
+      ),
+    )
+    .toBe(true);
+
+  await popover.getByRole("button", { name: "Close tracks" }).click();
+  await expect(popover).toHaveCount(0);
+  await expect(page.getByTestId("cinema-player")).toHaveAttribute(
+    "data-popover-open",
+    "false",
+  );
+  await expect
+    .poll(() =>
+      video.evaluate((el: HTMLVideoElement) =>
+        el.hasAttribute("disablepictureinpicture"),
+      ),
+    )
+    .toBe(!pipEnabled);
+
+  const postClose = await video.evaluate((el: HTMLVideoElement) => ({
+    paused: el.paused,
+    ended: el.ended,
+    pipActive: document.pictureInPictureElement != null,
+  }));
+  expect(postClose.pipActive).toBe(false);
+  expect(postClose.ended).toBe(false);
+  expect(postClose.paused).toBe(false);
+}
+
 export async function styledSubtitles(page: Page, video: Locator) {
   await chooseCaption(page, /ASS/i);
   await seek(video, 2);

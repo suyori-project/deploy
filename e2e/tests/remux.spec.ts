@@ -12,11 +12,13 @@ import {
   workerMetricValue,
 } from "./hls";
 import {
+  assertAssCuePixels,
   chooseCaption,
   frames,
   seek,
   sessions,
   styledSubtitles,
+  verifyTrackPickerPipIsolation,
   waitForVideo,
   watchErrors,
 } from "./playback";
@@ -36,7 +38,7 @@ const state = process.env.E2E_STATE_DIR || "/e2e-state";
 test("Firefox decodes and seeks dynamic VOD HLS remux through media-relay, preserves mid-episode resume across reload, and revokes all siblings on stop", async ({
   request,
 }) => {
-  test.setTimeout(150_000);
+  test.setTimeout(180_000);
   const browser = await firefox.launch({
     firefoxUserPrefs: {
       "media.webm.enabled": false,
@@ -147,6 +149,7 @@ test("Firefox decodes and seeks dynamic VOD HLS remux through media-relay, prese
         Math.round(c.startSeconds || 0),
       ),
     ).toEqual([0, 7]);
+    expect(subtitles[0]?.format).toBe("ass");
     const styled = subtitles.find(
       (sub: { format: string }) => sub.format === "ass",
     );
@@ -178,7 +181,11 @@ test("Firefox decodes and seeks dynamic VOD HLS remux through media-relay, prese
     const progressiveText = await progressiveSubtitle.text();
     expect(progressiveText).toContain("[Script Info]");
     expect(progressiveText).toContain("[Events]");
-    expect(progressiveText).toContain("Dialogue:");
+    expect(progressiveText).toContain("Format:");
+    expect(progressiveText).toMatch(/^Dialogue:\s*\d+,/m);
+    expect(progressiveText.indexOf("Dialogue:")).toBeGreaterThan(
+      progressiveText.indexOf("Format:"),
+    );
 
     const subtitle = await ctx.request.get(assets[0]);
     expect(subtitle.status()).toBe(200);
@@ -200,14 +207,40 @@ test("Firefox decodes and seeks dynamic VOD HLS remux through media-relay, prese
     const preview = await ctx.request.get(assets[3]);
     expect((await preview.body()).readUInt16BE(0)).toBe(0xffd8);
 
+    // First playback mounts and paints <canvas data-testid="ass-overlay">
+    // automatically without needing a manual TrackPicker toggle or seek.
     await frames(player);
+    await assertAssCuePixels(page, "first");
+
+    // Verify disablePictureInPicture and clean TrackPickerPopover close while playing.
+    await verifyTrackPickerPipIsolation(page, player);
+    await player.evaluate((video: HTMLVideoElement) => {
+      video.pause();
+      video.muted = true;
+    });
+
     await styledSubtitles(page, player);
     await seekChapters(page, player);
     await previewTimeline(page);
 
-    // Immediate random seek past 50% of the 16s episode (11.1s = 69%, above the
-    // >10s client resume threshold and below the 85% auto-watch completion ratio)
-    // with real frame advancement and confirmed progress persistence.
+    // Re-enable ASS and verify exact-boundary VOD HLS + ASS cue alignment across
+    // forward and backward seeks (Cue 1: 0.10..6.90s magenta, Cue 2: 7.00..16.00s cyan-green).
+    await chooseCaption(page, /ASS/i);
+    await seek(player, 11.1);
+    await assertAssCuePixels(page, "second");
+
+    await seek(player, 2.0);
+    await frames(player);
+    const backSeekTime = await player.evaluate(
+      (video: HTMLVideoElement) => video.currentTime,
+    );
+    expect(backSeekTime).toBeGreaterThan(2.3);
+    expect(backSeekTime).toBeLessThan(5.0);
+    await assertAssCuePixels(page, "first");
+
+    // Forward seek past 50% of the 16s episode (11.1s = 69%, above the >10s
+    // client resume threshold and below the 85% auto-watch completion ratio)
+    // with real frame advancement, Cue 2 sync, and confirmed progress persistence.
     const savedProgress = page.waitForResponse(
       (res) =>
         res.url().endsWith("/ReportPlaybackProgress") &&
@@ -222,6 +255,7 @@ test("Firefox decodes and seeks dynamic VOD HLS remux through media-relay, prese
     );
     expect(savedTime).toBeGreaterThan(11.5);
     expect(savedTime).toBeLessThan(13.5);
+    await assertAssCuePixels(page, "second");
     await savedProgress;
     streamWatcher.assertHealthy();
     streamWatcher.stop();
@@ -305,52 +339,15 @@ test("Firefox decodes and seeks dynamic VOD HLS remux through media-relay, prese
     expect(resumedTime).toBeGreaterThanOrEqual(10.5);
     expect(resumedTime).toBeLessThan(15.0);
 
-    // Frames continue advancing cleanly from the resumed timestamp and ASS
-    // subtitles still paint onto [data-testid="ass-overlay"].
+    // ASS overlay mounts automatically on resumed playback and renders Cue 2
+    // in sync with the resumed timestamp, then switches back to Cue 1 on backward seek.
+    await assertAssCuePixels(page, "second");
     await frames(resumedPlayer);
-    await chooseCaption(page, /ASS/i);
-    const resumedOverlay = page.getByTestId("ass-overlay");
-    await expect(resumedOverlay).toBeVisible();
-    await expect
-      .poll(() =>
-        resumedOverlay.evaluate((layer: HTMLCanvasElement) => {
-          const rect = layer.getBoundingClientRect();
-          const videoRect = document
-            .querySelector("video")!
-            .getBoundingClientRect();
-          if (
-            rect.width < 100 ||
-            rect.height < 50 ||
-            Math.min(rect.right, videoRect.right) -
-              Math.max(rect.left, videoRect.left) <
-              videoRect.width * 0.75
-          ) {
-            return 0;
-          }
-          const canvas = document.createElement("canvas");
-          canvas.width = layer.width;
-          canvas.height = layer.height;
-          const drawCtx = canvas.getContext("2d")!;
-          drawCtx.drawImage(layer, 0, 0);
-          const rgba = drawCtx.getImageData(
-            0,
-            0,
-            canvas.width,
-            canvas.height,
-          ).data;
-          let visiblePixels = 0;
-          for (let i = 0; i < rgba.length; i += 4) {
-            if (rgba[i + 3] > 100) visiblePixels++;
-          }
-          return visiblePixels;
-        }),
-      )
-      .toBeGreaterThan(100);
-    await chooseCaption(page, null);
-    await expect(resumedOverlay).toHaveCount(0);
+    await assertAssCuePixels(page, "second");
 
     // Reset Episode 2 progress below the 10s resume threshold so subsequent specs
-    // (versions.spec.ts / mobile-touch.spec.ts) start cleanly from 0s.
+    // (versions.spec.ts / mobile-touch.spec.ts) start cleanly from 0s, while
+    // confirming backward seek returns ASS rendering cleanly to Cue 1.
     const resetProgress = page.waitForResponse(
       (res) =>
         res.url().endsWith("/ReportPlaybackProgress") &&
@@ -358,7 +355,10 @@ test("Firefox decodes and seeks dynamic VOD HLS remux through media-relay, prese
         Number(res.request().postDataJSON()?.positionSeconds ?? 99) <= 5,
     );
     await seek(resumedPlayer, 2);
+    await assertAssCuePixels(page, "first");
     await resetProgress;
+    await chooseCaption(page, null);
+    await expect(page.getByTestId("ass-overlay")).toHaveCount(0);
     resumeStreamWatcher.assertHealthy();
     resumeStreamWatcher.stop();
 
