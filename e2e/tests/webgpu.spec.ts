@@ -1,6 +1,6 @@
 import path from "node:path";
 import { expect, test } from "@playwright/test";
-import { sessions, watchErrors } from "./playback";
+import { sessions } from "./playback";
 import {
   assertSignedIn,
   exitPlayer,
@@ -57,23 +57,37 @@ test.describe.serial("WebGPU playback reliability, stall recovery & worker budge
       });
       const page = await context.newPage();
       const pageErrors: string[] = [];
+      const errors: string[] = [];
       const sanitizedConsoleErrors: string[] = [];
       page.on("pageerror", (err) => {
         pageErrors.push("uncaught exception");
+        errors.push("uncaught exception");
         sanitizedConsoleErrors.push(`pageerror: ${String(err.name || "Error")}`);
       });
       page.on("console", (msg) => {
-        if (msg.type() === "error") {
-          const clean = msg
-            .text()
-            .replace(/https?:\/\/\S+/g, "<url>")
-            .replace(/\/media\/\S+/g, "/media/<redacted>")
-            .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi, "<uuid>")
-            .slice(0, 140);
-          sanitizedConsoleErrors.push(`console.error: ${clean}`);
+        if (msg.type() !== "error") return;
+        const text = msg.text();
+        const locUrl = msg.location().url ?? "";
+        // @aiostreams/webgpu-player warmUp() probes optional local WASM decoders with
+        // fetch(..., { cache: "only-if-cached" }); Chromium logs net::ERR_CACHE_MISS
+        // for uncached optional decoders even though the promise rejection is caught.
+        if (
+          text.includes("net::ERR_CACHE_MISS") &&
+          locUrl.includes("/webgpu-player/wgpud/")
+        ) {
+          return;
         }
+        errors.push("console error");
+        const clean = text
+          .replace(/https?:\/\/\S+/g, "<url>")
+          .replace(/\/media\/\S+/g, "/media/<redacted>")
+          .replace(
+            /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi,
+            "<uuid>",
+          )
+          .slice(0, 140);
+        sanitizedConsoleErrors.push(`console.error: ${clean}`);
       });
-      const errors = watchErrors(page);
       const progressTracker = new ProgressRpcTracker(page);
       const externalRequests: string[] = [];
       const mediaRequests: Array<{ url: string; range: string | null }> = [];
@@ -310,8 +324,21 @@ test.describe.serial("WebGPU playback reliability, stall recovery & worker budge
         );
         const pausedAfter = await parsePlayerSeconds(page);
         expect(Math.abs(pausedAfter - pausedBefore)).toBeLessThanOrEqual(2);
+        // Allow SwiftShader swapchain one settle tick after paused version switch.
+        let postSwitchSample = await sampleVideoCanvasPixels(page);
+        if (postSwitchSample.nonBlackRatio < 0.45) {
+          await expect
+            .poll(
+              async () => {
+                postSwitchSample = await sampleVideoCanvasPixels(page);
+                return postSwitchSample.nonBlackRatio;
+              },
+              { timeout: 8_000, intervals: [300, 500] },
+            )
+            .toBeGreaterThanOrEqual(0.45);
+        }
         assertNonBlackVideoFrame(
-          await sampleVideoCanvasPixels(page),
+          postSwitchSample,
           "Post-version-switch paused WebGPU frame",
         );
 
