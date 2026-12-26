@@ -48,10 +48,10 @@ title=Ending
 META
 
 # Primary version: 720p-tagged BD HEVC 10-bit + FLAC/Opus dual-audio + complex styled ASS + embedded font + 3 chapters.
-# Uses 160x90 @ 5fps testsrc (moving bars + second counter) with Main 10 yuv420p10le so single-threaded WASM HEVC
-# decode + CPU SwiftShader stays well ahead of real-time even under heavy CI CPU contention.
+# Uses 160x90 @ 5fps testsrc2 (continuously animated grid + counter) with Main 10 yuv420p10le so single-threaded WASM HEVC
+# decode + CPU SwiftShader stays well ahead of real-time and produces non-trivial pixel deltas across every frame interval.
 ffmpeg -nostdin -loglevel error -y \
-  -f lavfi -i 'testsrc=size=160x90:rate=5:duration=120' \
+  -f lavfi -i 'testsrc2=size=160x90:rate=5:duration=120' \
   -f lavfi -i 'sine=frequency=440:sample_rate=48000:duration=120' \
   -f lavfi -i 'sine=frequency=660:sample_rate=48000:duration=120' \
   -i "$out/../styled.ass" \
@@ -68,7 +68,7 @@ ffmpeg -nostdin -loglevel error -y \
 # Alternate version: 360p-tagged HEVC 10-bit + Opus audio + same styled ASS + embedded font + chapters
 # for verifying paused mid-episode version switching during WebGPU playback.
 ffmpeg -nostdin -loglevel error -y \
-  -f lavfi -i 'testsrc=size=128x72:rate=5:duration=120' \
+  -f lavfi -i 'testsrc2=size=128x72:rate=5:duration=120' \
   -f lavfi -i 'sine=frequency=520:sample_rate=48000:duration=120' \
   -i "$out/../styled.ass" \
   -i "$out/../chapters.ffmeta" \
@@ -89,7 +89,7 @@ if [ ! -r "$font_alt" ]; then
 fi
 
 ffmpeg -nostdin -loglevel error -y \
-  -f lavfi -i 'testsrc=size=160x90:rate=5:duration=8' \
+  -f lavfi -i 'testsrc2=size=160x90:rate=5:duration=8' \
   -f lavfi -i 'sine=frequency=440:sample_rate=48000:duration=8' \
   -i "$out/../styled.ass" \
   -map 0:v:0 -map 1:a:0 -map 2:s:0 \
@@ -102,7 +102,7 @@ ffmpeg -nostdin -loglevel error -y \
   "$out/frieren_154587_e02_1080p_bd_hevc10_2fonts.mkv"
 
 ffmpeg -nostdin -loglevel error -y \
-  -f lavfi -i 'testsrc=size=160x90:rate=5:duration=8' \
+  -f lavfi -i 'testsrc2=size=160x90:rate=5:duration=8' \
   -f lavfi -i 'sine=frequency=440:sample_rate=48000:duration=8' \
   -i "$out/../styled.ass" \
   -map 0:v:0 -map 1:a:0 -map 2:s:0 \
