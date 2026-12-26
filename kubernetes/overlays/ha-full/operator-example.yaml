@@ -8,7 +8,7 @@ metadata:
   namespace: suyori
 spec:
   replicas: 2
-  image: ghcr.io/suyori-project/core@sha256:caeec5b6d644169d829f46e4d5bf19d2302301a61534b2bb38afb522ea915f5e
+  image: ghcr.io/suyori-project/core@sha256:37233bebda7660416e7f23a0216d1bebfd70c1a91dc577f6a7c38951acbe38bf
   ha_mode: true
   public_port: 8080
   ops_port: 9090
@@ -22,7 +22,7 @@ spec:
     token_encryption_key: token-kek
     session_signing_key: session-signing-key
   media_relay:
-    image: ghcr.io/suyori-project/media-relay@sha256:07ed60ddec8c8e60e359e41aaf9afda86a008451d782dd0002e8fe0de26ad71a
+    image: ghcr.io/suyori-project/media-relay@sha256:887bc9c97df237940f428b64a04928cda32112e04bfa7ce4acf70515ee822500
     replicas: 2
     port: 8082
     control_port: 9091

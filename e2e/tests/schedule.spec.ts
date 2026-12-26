@@ -42,8 +42,12 @@ async function view({ profileId, request }: Actor, viewId: string) {
 test("Calendar is half-open and owner scoped, and future episodes stay off Next Up", async ({
   browser,
 }) => {
-  const alice = await openUser(browser, "alice", true);
-  const bob = await openUser(browser, "bob", true);
+  const alice = await openUser(browser, "alice", true, {
+    suppressBackgroundPrewarm: true,
+  });
+  const bob = await openUser(browser, "bob", true, {
+    suppressBackgroundPrewarm: true,
+  });
   try {
     const { request, profileId } = alice;
     const { show } = await titles(alice);
@@ -140,8 +144,12 @@ test("Calendar is half-open and owner scoped, and future episodes stay off Next 
 test("An aired sequel appears only for the owner who finished its prequel", async ({
   browser,
 }) => {
-  const alice = await openUser(browser, "alice", true);
-  const bob = await openUser(browser, "bob", true);
+  const alice = await openUser(browser, "alice", true, {
+    suppressBackgroundPrewarm: true,
+  });
+  const bob = await openUser(browser, "bob", true, {
+    suppressBackgroundPrewarm: true,
+  });
   try {
     const { profileId, request } = alice;
     const { anime } = await titles(alice);

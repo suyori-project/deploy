@@ -15,7 +15,9 @@ import {
 test("Report a failed redirect, decode the replacement and reserve only on explicit request", async ({
   browser,
 }) => {
-  const actor = await openUser(browser, "alice", true);
+  const actor = await openUser(browser, "alice", true, {
+    suppressBackgroundPrewarm: true,
+  });
   const { profileId, context, request } = actor;
   try {
     const { show } = await titles(actor);
@@ -269,7 +271,9 @@ test("Report a failed redirect, decode the replacement and reserve only on expli
 test("Prewarm the next episode according to the active session's codec support", async ({
   browser,
 }) => {
-  const actor = await openUser(browser, "alice", true);
+  const actor = await openUser(browser, "alice", true, {
+    suppressBackgroundPrewarm: true,
+  });
   const { profileId, context, request } = actor;
   try {
     const { anime } = await titles(actor);

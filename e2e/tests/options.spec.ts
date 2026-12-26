@@ -30,15 +30,22 @@ const client = {
 test("Parallel duplicate discovery produces one check and no playback until selected", async ({
   browser,
 }) => {
-  const alice = await openUser(browser, "alice", true);
+  const alice = await openUser(browser, "alice", true, {
+    suppressBackgroundPrewarm: true,
+  });
   const peer = await browser.newContext({ ignoreHTTPSErrors: true });
   try {
     const page = await peer.newPage();
+    await page.route(
+      "**/suyori.api.v1.PlaybackService/ListPlaybackOptions",
+      (route) => route.abort(),
+    );
     await page.goto("https://client-peer:8443");
     await assertCleanSignIn(page);
     await page.getByTestId("login-oidc-button").click();
     await page.getByTestId("oidc-login-alice").click();
     await assertSignedIn(page, "Alice Operator");
+    await page.close();
     const { movie, anime } = await titles(alice);
     const { request, profileId } = alice;
     const profiles = await rpc<{

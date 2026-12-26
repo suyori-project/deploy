@@ -9,8 +9,12 @@ type Profile = {
 test("Only the owner can change default playback to explicit selection", async ({
   browser,
 }) => {
-  const owner = await openUser(browser, "alice", true);
-  const other = await openUser(browser, "bob", true);
+  const owner = await openUser(browser, "alice", true, {
+    suppressBackgroundPrewarm: true,
+  });
+  const other = await openUser(browser, "bob", true, {
+    suppressBackgroundPrewarm: true,
+  });
   try {
     const { profileId, request } = owner;
     const { profiles } = await rpc<{ profiles: Profile[] }>(
