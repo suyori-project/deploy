@@ -24,7 +24,9 @@ type Playback = {
 test("Core probes a selected file once and revokes each direct playback preview separately", async ({
   browser,
 }) => {
-  const actor = await openUser(browser, "alice", true);
+  const actor = await openUser(browser, "alice", true, {
+    suppressBackgroundPrewarm: true,
+  });
   try {
     const { anime } = await titles(actor);
     const { request, profileId } = actor;

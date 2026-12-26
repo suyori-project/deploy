@@ -95,7 +95,9 @@ export async function checkReservationOwner(
   acquisitionSessionId: string,
   cached: Option[],
 ) {
-  const other = await openUser(browser, "bob", true);
+  const other = await openUser(browser, "bob", true, {
+    suppressBackgroundPrewarm: true,
+  });
   const { request, profileId } = other;
   try {
     expect(profileId).not.toBe(attempt.profileId);

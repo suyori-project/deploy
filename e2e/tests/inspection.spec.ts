@@ -107,7 +107,9 @@ test("Probe two audio tracks and ASS, decode distinct preview tiles, then revoke
   expect(untrusted.status()).toBeGreaterThanOrEqual(400);
 
   // Mint an authorized /media/streams/ URL via Core so worker-ffmpeg fetches exclusively through media-relay.
-  const actor = await openUser(browser, "alice", true);
+  const actor = await openUser(browser, "alice", true, {
+    suppressBackgroundPrewarm: true,
+  });
   let playbackSessionId = "";
   let relayStreamUrl = "";
   try {

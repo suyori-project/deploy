@@ -24,7 +24,9 @@ type Answer = {
 test("Convert E-AC3 once for a browser that can play Main 10 in MP4", async ({
   browser,
 }) => {
-  const actor = await openUser(browser, "alice", true);
+  const actor = await openUser(browser, "alice", true, {
+    suppressBackgroundPrewarm: true,
+  });
   const { profileId, request } = actor;
   try {
     const { anime } = await titles(actor);

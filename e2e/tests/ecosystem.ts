@@ -74,6 +74,7 @@ export async function openUser(
   browser: Browser,
   who: "alice" | "bob",
   restore = false,
+  options: { suppressBackgroundPrewarm?: boolean } = {},
 ) {
   const storage = path.join(stateDir, who + "-ecosystem.json");
   // The isolated Compose stack uses a fresh test CA on every invocation.
@@ -82,6 +83,14 @@ export async function openUser(
     storageState: restore ? storage : undefined,
   });
   const page = await context.newPage();
+  if (options.suppressBackgroundPrewarm) {
+    // Prevent HomeView's 800ms background discovery prewarm from firing
+    // unintended ListPlaybackOptions RPCs in API-only counter tests.
+    await page.route(
+      "**/suyori.api.v1.PlaybackService/ListPlaybackOptions",
+      (route) => route.abort(),
+    );
+  }
   await page.goto(origin);
   if (!restore) {
     await assertCleanSignIn(page);
@@ -106,6 +115,9 @@ export async function openUser(
   await assertSignedIn(page, who === "alice" ? "Alice Operator" : "Bob Member");
   const request = context.request;
   const { profileId } = await profile(request);
+  if (options.suppressBackgroundPrewarm) {
+    await page.close();
+  }
   return {
     request,
     profileId,

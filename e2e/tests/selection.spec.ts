@@ -8,7 +8,9 @@ type EpisodeIds = Episode & { episodeRef: { externalIds?: Id[] } };
 test("Search by episode identifiers then by the selected basename and fetch the matching caption", async ({
   browser,
 }) => {
-  const actor = await openUser(browser, "alice", true);
+  const actor = await openUser(browser, "alice", true, {
+    suppressBackgroundPrewarm: true,
+  });
   const { profileId, context, request } = actor;
   const service = "PlaybackService/";
   const observations = async () =>
