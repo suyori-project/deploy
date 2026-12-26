@@ -13,6 +13,7 @@ import {
   assertPostSeekPresentation,
   assertVisualSeekChange,
   ProgressRpcTracker,
+  readFramesPresented,
   sampleVideoCanvasPixels,
   waitForFramesPresentedAbove,
 } from "./webgpu-canvas";
@@ -196,15 +197,22 @@ test.describe.serial("WebGPU playback reliability, stall recovery & worker budge
         const count1 = await waitForFramesPresentedAbove(page, 1, 60_000);
         const sample1 = await sampleVideoCanvasPixels(page);
         assertNonBlackVideoFrame(sample1, "Initial WebGPU presentation");
+        const secAfterSample1 = await parsePlayerSeconds(page);
+        const framesAfterSample1 = await readFramesPresented(page);
 
-        // Wait for at least 6 newly presented frames (> 1.0s of media time at 5fps)
-        // so FFmpeg's testsrc 1-second counter is guaranteed to advance even under SwiftShader load.
+        // Wait for both presented frames AND player clock to advance >= 2s AFTER sample1
+        // so FFmpeg's testsrc 1-second counter is guaranteed to have visibly changed.
         const count2 = await waitForFramesPresentedAbove(
           page,
-          count1 + 6,
+          Math.max(count1, framesAfterSample1) + 5,
           30_000,
         );
-        expect(count2).toBeGreaterThan(count1 + 5);
+        expect(count2).toBeGreaterThan(framesAfterSample1);
+        await expect
+          .poll(() => parsePlayerSeconds(page), { timeout: 20_000 })
+          .toBeGreaterThanOrEqual(
+            Number.isFinite(secAfterSample1) ? secAfterSample1 + 2 : 2,
+          );
         expect(await playerEl.getAttribute("data-engine")).toBe("webgpu");
         const sample2 = await sampleVideoCanvasPixels(page);
         assertVisualSeekChange(
