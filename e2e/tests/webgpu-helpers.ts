@@ -117,9 +117,11 @@ export async function setPaused(page: Page, wantPaused: boolean) {
   // Wait for any transient post-seek buffering ("waiting") state to settle before toggling
   // so togglePlay() never misinterprets a buffering stream as paused.
   await expect(loading).toHaveCount(0, { timeout: 20_000 });
+  await revealHud(page);
   if ((await toggle.getAttribute("aria-label")) !== targetLabel) {
     await toggle.click();
     await expect(loading).toHaveCount(0, { timeout: 20_000 });
+    await revealHud(page);
     if ((await toggle.getAttribute("aria-label")) !== targetLabel) {
       await toggle.click();
     }
