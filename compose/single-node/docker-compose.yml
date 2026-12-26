@@ -77,7 +77,7 @@ services:
       - ops
 
   media-relay:
-    image: ghcr.io/suyori-project/media-relay@sha256:330a798b76a070a467c27919e09ab3cd6b158618f96e5fb8f5d7bfbaf5db89fd
+    image: ghcr.io/suyori-project/media-relay@sha256:07ed60ddec8c8e60e359e41aaf9afda86a008451d782dd0002e8fe0de26ad71a
     restart: unless-stopped
     depends_on:
       - core
@@ -96,7 +96,7 @@ services:
       - providers
 
   client-web:
-    image: ghcr.io/suyori-project/client-web@sha256:eca9dda681b7dfa72691eb30cf823697cf69af142f7549b1cbde433ae046d650
+    image: ghcr.io/suyori-project/client-web@sha256:1279065ef54561810cfe12683e3c3492e0c45377c99ad3e191055ba36a664831
     restart: unless-stopped
     depends_on:
       - core

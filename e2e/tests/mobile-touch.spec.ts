@@ -45,6 +45,42 @@ async function getStageBox(page: Page) {
   return box;
 }
 
+async function assertNoHorizontalOverflow(page: Page) {
+  await expect
+    .poll(() =>
+      page.evaluate(() => ({
+        docX: document.documentElement.scrollWidth <= window.innerWidth,
+        bodyX: document.body.scrollWidth <= window.innerWidth,
+      })),
+    )
+    .toEqual({ docX: true, bodyX: true });
+}
+
+async function assertContainedPlayerViewport(page: Page, video: Locator) {
+  await expect
+    .poll(() =>
+      page.evaluate(() => ({
+        docX: document.documentElement.scrollWidth <= window.innerWidth,
+        bodyX: document.body.scrollWidth <= window.innerWidth,
+        docY: document.documentElement.scrollHeight <= window.innerHeight,
+      })),
+    )
+    .toEqual({ docX: true, bodyX: true, docY: true });
+
+  const { innerWidth, innerHeight } = await page.evaluate(() => ({
+    innerWidth: window.innerWidth,
+    innerHeight: window.innerHeight,
+  }));
+  const videoBox = await video.boundingBox();
+  if (!videoBox || videoBox.width <= 0 || videoBox.height <= 0) {
+    throw new Error("Player video bounding box unavailable");
+  }
+  expect(videoBox.x).toBeGreaterThanOrEqual(0);
+  expect(videoBox.y).toBeGreaterThanOrEqual(0);
+  expect(videoBox.x + videoBox.width).toBeLessThanOrEqual(innerWidth + 0.5);
+  expect(videoBox.y + videoBox.height).toBeLessThanOrEqual(innerHeight + 0.5);
+}
+
 test("Mobile touch cinema UX works in portrait (390x844) and landscape (844x390)", async ({
   browser,
   browserName,
@@ -69,6 +105,7 @@ test("Mobile touch cinema UX works in portrait (390x844) and landscape (844x390)
       .filter({ hasText: "Frieren: Beyond Journey's End" })
       .first();
     await openTitleDetails(page, card);
+    await assertNoHorizontalOverflow(page);
 
     // Explicitly launch Episode 1 (16s direct WebM) so prior resume state cannot interfere.
     await page
@@ -77,6 +114,7 @@ test("Mobile touch cinema UX works in portrait (390x844) and landscape (844x390)
       )
       .click();
     const video = await waitForVideo(page);
+    await assertContainedPlayerViewport(page, video);
     await video.evaluate(async (el: HTMLVideoElement) => {
       el.muted = true;
       el.currentTime = 1.0;
@@ -225,13 +263,10 @@ test("Mobile touch cinema UX works in portrait (390x844) and landscape (844x390)
       .poll(() => video.evaluate((el: HTMLVideoElement) => !el.paused))
       .toBe(true);
 
-    // 6. Landscape mobile viewport (844x390): zero overflow, single-tap HUD toggle & double-tap seek.
+    // 6. Landscape mobile viewport (844x390): zero overflow, contained video,
+    //    compact-landscape HUD ergonomics, single-tap HUD toggle & double-tap seek.
     await page.setViewportSize({ width: 844, height: 390 });
-    const overflow = await page.evaluate(() => ({
-      scrollWidth: document.documentElement.scrollWidth,
-      clientWidth: document.documentElement.clientWidth,
-    }));
-    expect(overflow.scrollWidth).toBeLessThanOrEqual(overflow.clientWidth);
+    await assertContainedPlayerViewport(page, video);
 
     await video.evaluate((el: HTMLVideoElement) => {
       el.currentTime = 1.5;
@@ -268,11 +303,39 @@ test("Mobile touch cinema UX works in portrait (390x844) and landscape (844x390)
     await expect(hud).toHaveAttribute("data-hud-visible", "false");
     await expect(ripple).toHaveCount(0, { timeout: 3_000 });
 
-    // Reveal HUD via touch tap and exit cleanly.
+    // Reveal HUD via touch tap and verify compact-landscape HUD ergonomics.
     await page.touchscreen.tap(landCenterX, landCenterY);
     await expect(hud).toHaveAttribute("data-hud-visible", "true", {
       timeout: 3_000,
     });
+    // Pause while inspecting landscape HUD geometry so HUD cannot auto-hide mid-check.
+    await video.evaluate((el: HTMLVideoElement) => {
+      el.pause();
+    });
+    const topRight = page.locator(".cinema-hud-top-right");
+    await expect(topRight.getByTestId("player-versions-button")).toBeVisible();
+    await expect(topRight.getByTestId("player-tracks-button")).toBeVisible();
+    await expect(topRight.getByTestId("player-settings-button")).toBeVisible();
+    await expect(page.getByTestId("player-versions-button")).toHaveCount(1);
+    await expect(page.getByTestId("player-tracks-button")).toHaveCount(1);
+    await expect(page.getByTestId("player-settings-button")).toHaveCount(1);
+    const railBox = await page.locator(".timeline-rail").boundingBox();
+    expect(railBox?.height ?? 0).toBeGreaterThanOrEqual(44);
+    await expect(page.locator(".hud-ends-at")).toBeHidden();
+
+    // 7. Rotate back to portrait (390x844): zero scroll blowout and contained video.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await assertContainedPlayerViewport(page, video);
+    if ((await hud.getAttribute("data-hud-visible")) !== "true") {
+      const backPortraitBox = await getStageBox(page);
+      await page.touchscreen.tap(
+        backPortraitBox.x + backPortraitBox.width * 0.5,
+        backPortraitBox.y + backPortraitBox.height * 0.5,
+      );
+      await expect(hud).toHaveAttribute("data-hud-visible", "true", {
+        timeout: 3_000,
+      });
+    }
     const stopped = page.waitForResponse((r) =>
       r.url().endsWith("/StopPlaybackSession"),
     );
@@ -281,6 +344,7 @@ test("Mobile touch cinema UX works in portrait (390x844) and landscape (844x390)
     expect(reply.status()).toBe(200);
     expect((await reply.json()).released).toBe(true);
     await expect(page.getByTestId("detail-play-button")).toBeVisible();
+    await assertNoHorizontalOverflow(page);
     await expect.poll(() => sessions(request)).toBe(0);
     expect(errors).toEqual([]);
   } finally {

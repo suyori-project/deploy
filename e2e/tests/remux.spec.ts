@@ -12,6 +12,7 @@ import {
   workerMetricValue,
 } from "./hls";
 import {
+  chooseCaption,
   frames,
   seek,
   sessions,
@@ -32,9 +33,10 @@ const state = process.env.E2E_STATE_DIR || "/e2e-state";
 
 // Restrict the browser itself (disable WebM). Keep application capability detection
 // and all playback requests intact, verifying dynamic VOD HLS remux through media-relay.
-test("Firefox decodes and seeks dynamic VOD HLS remux through media-relay and revokes all siblings on stop", async ({
+test("Firefox decodes and seeks dynamic VOD HLS remux through media-relay, preserves mid-episode resume across reload, and revokes all siblings on stop", async ({
   request,
 }) => {
+  test.setTimeout(150_000);
   const browser = await firefox.launch({
     firefoxUserPrefs: {
       "media.webm.enabled": false,
@@ -163,8 +165,28 @@ test("Firefox decodes and seeks dynamic VOD HLS remux through media-relay and re
         target.origin === origin && target.pathname.startsWith("/media/assets/"),
       ).toBe(true);
     }
+    const progressiveSubtitle = await ctx.request.get(assets[0], {
+      headers: { "X-Suyori-Subtitle-Progressive": "1" },
+    });
+    expect(progressiveSubtitle.status()).toBe(200);
+    const progressiveComplete = (
+      progressiveSubtitle.headers()["x-suyori-subtitle-complete"] ?? ""
+    )
+      .trim()
+      .toLowerCase();
+    expect(["true", "false"]).toContain(progressiveComplete);
+    const progressiveText = await progressiveSubtitle.text();
+    expect(progressiveText).toContain("[Script Info]");
+    expect(progressiveText).toContain("[Events]");
+    expect(progressiveText).toContain("Dialogue:");
+
     const subtitle = await ctx.request.get(assets[0]);
     expect(subtitle.status()).toBe(200);
+    expect(
+      (subtitle.headers()["x-suyori-subtitle-complete"] ?? "")
+        .trim()
+        .toLowerCase(),
+    ).toBe("true");
     expect((await subtitle.text()).includes("A second sunrise")).toBe(true);
     const font = await ctx.request.get(assets[1]);
     expect(font.status()).toBe(200);
@@ -183,14 +205,162 @@ test("Firefox decodes and seeks dynamic VOD HLS remux through media-relay and re
     await seekChapters(page, player);
     await previewTimeline(page);
 
-    // Immediate random seek past 50% of the 16s episode (9s = 56%) with real frame advancement.
-    await seek(player, 9);
+    // Immediate random seek past 50% of the 16s episode (11.1s = 69%, above the
+    // >10s client resume threshold and below the 85% auto-watch completion ratio)
+    // with real frame advancement and confirmed progress persistence.
+    const savedProgress = page.waitForResponse(
+      (res) =>
+        res.url().endsWith("/ReportPlaybackProgress") &&
+        res.status() === 200 &&
+        Number(res.request().postDataJSON()?.positionSeconds ?? 0) >= 11.0 &&
+        Number(res.request().postDataJSON()?.positionSeconds ?? 0) < 13.5,
+    );
+    await seek(player, 11.1);
     await frames(player);
-    expect(
-      await player.evaluate((video: HTMLVideoElement) => video.currentTime),
-    ).toBeGreaterThan(9.4);
+    const savedTime = await player.evaluate(
+      (video: HTMLVideoElement) => video.currentTime,
+    );
+    expect(savedTime).toBeGreaterThan(11.5);
+    expect(savedTime).toBeLessThan(13.5);
+    await savedProgress;
     streamWatcher.assertHealthy();
     streamWatcher.stop();
+
+    await exitPlayer(page);
+    await expect.poll(() => sessions(request)).toBe(0);
+    const stopsAfterFirst = stopsBefore + 1;
+    await expect
+      .poll(() =>
+        workerMetricValue(
+          request,
+          'suyori_worker_operations_total{operation="stop",outcome="success"}',
+        ),
+      )
+      .toBeGreaterThanOrEqual(stopsAfterFirst);
+    await assertHlsRevoked(ctx.request, [
+      playlist.playlistUrl,
+      playlist.initUrl,
+      playlist.segmentUrls[0],
+      playlist.segmentUrls[playlist.segmentUrls.length - 1],
+    ]);
+    for (const asset of assets) {
+      expect([401, 404, 410]).toContain((await ctx.request.get(asset)).status());
+    }
+
+    // Clear sessionStorage and reload the page so saved resume must come from
+    // Core's persisted playback progress across reload in real Firefox HLS mode.
+    await page.evaluate(() => window.sessionStorage.clear());
+    await page.reload();
+    await assertSignedIn(page, "Alice Operator");
+    const reloadedCard = page
+      .getByTestId("media-card")
+      .filter({ hasText: "Frieren: Beyond Journey's End" })
+      .first();
+    await openTitleDetails(page, reloadedCard);
+
+    const resumeStreamWatcher = watchHlsStreamResponses(page);
+    const resuming = page.waitForResponse((res) =>
+      res.url().endsWith("/ResolvePlayback"),
+    );
+    await page.getByTestId("detail-play-button").click();
+    const resumedResponse = await resuming;
+    expect(resumedResponse.status()).toBe(200);
+    const resumed = await resumedResponse.json();
+    expect(resumed.primaryStream.deliveryMode).toBe(
+      "DELIVERY_MODE_LOSSLESS_REMUX",
+    );
+    expect(resumed.primaryStream.container).toBe("hls");
+    expect(resumed.primaryStream.streamUrl).toMatch(HLS_STREAM_PATH_RE);
+
+    const resumedPlaylist = await fetchAndVerifyVodPlaylist(
+      ctx.request,
+      new URL(resumed.primaryStream.streamUrl, origin).href,
+    );
+    const resumedStyled = resumed.subtitles.find(
+      (sub: { format: string }) => sub.format === "ass",
+    );
+    expect(Boolean(resumedStyled?.url)).toBe(true);
+    const resumedAssets = [
+      resumedStyled.url,
+      resumed.fontUrls[0],
+      resumed.trickplay.vttUrl,
+      resumed.trickplay.spriteUrls[0],
+    ].map((asset) => new URL(asset, origin).href);
+
+    const resumedPlayer = await waitForVideo(page);
+    await expect
+      .poll(
+        () =>
+          resumedPlayer.evaluate((video: HTMLVideoElement) => video.currentTime),
+        { timeout: 15_000 },
+      )
+      .toBeGreaterThanOrEqual(10.5);
+    await resumedPlayer.evaluate((video: HTMLVideoElement) => {
+      video.pause();
+      video.muted = true;
+    });
+    const resumedTime = await resumedPlayer.evaluate(
+      (video: HTMLVideoElement) => video.currentTime,
+    );
+    expect(resumedTime).toBeGreaterThanOrEqual(10.5);
+    expect(resumedTime).toBeLessThan(15.0);
+
+    // Frames continue advancing cleanly from the resumed timestamp and ASS
+    // subtitles still paint onto [data-testid="ass-overlay"].
+    await frames(resumedPlayer);
+    await chooseCaption(page, /ASS/i);
+    const resumedOverlay = page.getByTestId("ass-overlay");
+    await expect(resumedOverlay).toBeVisible();
+    await expect
+      .poll(() =>
+        resumedOverlay.evaluate((layer: HTMLCanvasElement) => {
+          const rect = layer.getBoundingClientRect();
+          const videoRect = document
+            .querySelector("video")!
+            .getBoundingClientRect();
+          if (
+            rect.width < 100 ||
+            rect.height < 50 ||
+            Math.min(rect.right, videoRect.right) -
+              Math.max(rect.left, videoRect.left) <
+              videoRect.width * 0.75
+          ) {
+            return 0;
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = layer.width;
+          canvas.height = layer.height;
+          const drawCtx = canvas.getContext("2d")!;
+          drawCtx.drawImage(layer, 0, 0);
+          const rgba = drawCtx.getImageData(
+            0,
+            0,
+            canvas.width,
+            canvas.height,
+          ).data;
+          let visiblePixels = 0;
+          for (let i = 0; i < rgba.length; i += 4) {
+            if (rgba[i + 3] > 100) visiblePixels++;
+          }
+          return visiblePixels;
+        }),
+      )
+      .toBeGreaterThan(100);
+    await chooseCaption(page, null);
+    await expect(resumedOverlay).toHaveCount(0);
+
+    // Reset Episode 2 progress below the 10s resume threshold so subsequent specs
+    // (versions.spec.ts / mobile-touch.spec.ts) start cleanly from 0s.
+    const resetProgress = page.waitForResponse(
+      (res) =>
+        res.url().endsWith("/ReportPlaybackProgress") &&
+        res.status() === 200 &&
+        Number(res.request().postDataJSON()?.positionSeconds ?? 99) <= 5,
+    );
+    await seek(resumedPlayer, 2);
+    await resetProgress;
+    resumeStreamWatcher.assertHealthy();
+    resumeStreamWatcher.stop();
 
     await exitPlayer(page);
     await expect.poll(() => sessions(request)).toBe(0);
@@ -201,14 +371,14 @@ test("Firefox decodes and seeks dynamic VOD HLS remux through media-relay and re
           'suyori_worker_operations_total{operation="stop",outcome="success"}',
         ),
       )
-      .toBeGreaterThanOrEqual(stopsBefore + 1);
+      .toBeGreaterThanOrEqual(stopsAfterFirst + 1);
     await assertHlsRevoked(ctx.request, [
-      playlist.playlistUrl,
-      playlist.initUrl,
-      playlist.segmentUrls[0],
-      playlist.segmentUrls[playlist.segmentUrls.length - 1],
+      resumedPlaylist.playlistUrl,
+      resumedPlaylist.initUrl,
+      resumedPlaylist.segmentUrls[0],
+      resumedPlaylist.segmentUrls[resumedPlaylist.segmentUrls.length - 1],
     ]);
-    for (const asset of assets) {
+    for (const asset of resumedAssets) {
       expect([401, 404, 410]).toContain((await ctx.request.get(asset)).status());
     }
     expect(errors).toEqual([]);
