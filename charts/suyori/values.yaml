@@ -2,7 +2,7 @@ replicaCount: 2
 
 image:
   repository: ghcr.io/suyori-project/core
-  digest: "sha256:caeec5b6d644169d829f46e4d5bf19d2302301a61534b2bb38afb522ea915f5e"
+  digest: "sha256:37233bebda7660416e7f23a0216d1bebfd70c1a91dc577f6a7c38951acbe38bf"
   pullPolicy: IfNotPresent
 
 service:
@@ -18,7 +18,7 @@ mediaRelay:
   replicaCount: 2
   image:
     repository: ghcr.io/suyori-project/media-relay
-    digest: "sha256:07ed60ddec8c8e60e359e41aaf9afda86a008451d782dd0002e8fe0de26ad71a"
+    digest: "sha256:887bc9c97df237940f428b64a04928cda32112e04bfa7ce4acf70515ee822500"
     pullPolicy: IfNotPresent
   service:
     type: ClusterIP
