@@ -18,7 +18,7 @@ mediaRelay:
   replicaCount: 2
   image:
     repository: ghcr.io/suyori-project/media-relay
-    digest: "sha256:330a798b76a070a467c27919e09ab3cd6b158618f96e5fb8f5d7bfbaf5db89fd"
+    digest: "sha256:07ed60ddec8c8e60e359e41aaf9afda86a008451d782dd0002e8fe0de26ad71a"
     pullPolicy: IfNotPresent
   service:
     type: ClusterIP
