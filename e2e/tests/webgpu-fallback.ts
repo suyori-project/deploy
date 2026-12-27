@@ -2,7 +2,7 @@ import path from "node:path";
 import { expect, type APIRequestContext, type Browser } from "@playwright/test";
 import {
   assertHlsRevoked,
-  fetchAndVerifyVodPlaylist,
+  fetchAndVerifyHlsPlaylist,
   HLS_STREAM_PATH_RE,
   watchHlsStreamResponses,
 } from "./hls";
@@ -124,11 +124,14 @@ export async function verifyForcedFfmpegFallback(
     expect(await sessions(request)).toBeLessThanOrEqual(1);
 
     const streamHref = new URL(resolved.primaryStream.streamUrl, origin).href;
-    const playlist = await fetchAndVerifyVodPlaylist(
+    const playlist = await fetchAndVerifyHlsPlaylist(
       fallbackCtx.request,
       streamHref,
+      { audioIndices: [0] },
     );
-    expect(playlist.segments.length).toBeGreaterThanOrEqual(25);
+    expect(playlist.isMaster).toBe(true);
+    expect(playlist.master?.audioRenditions).toHaveLength(2);
+    expect(playlist.videoPlaylist.segments.length).toBeGreaterThanOrEqual(25);
     expect(playlist.totalDuration).toBeGreaterThanOrEqual(115);
     expect(playlist.totalDuration).toBeLessThanOrEqual(125);
 
@@ -189,13 +192,20 @@ export async function verifyForcedFfmpegFallback(
     await exitPlayer(fallbackPage);
     await expect.poll(() => sessions(request)).toBe(0);
 
-    const midSegmentUrl =
-      playlist.segmentUrls[Math.floor(playlist.segmentUrls.length * 0.6)];
+    const midVideoSegmentUrl =
+      playlist.videoPlaylist.segmentUrls[
+        Math.floor(playlist.videoPlaylist.segmentUrls.length * 0.6)
+      ];
+    const audio0 = playlist.audioPlaylists[0];
     await assertHlsRevoked(fallbackCtx.request, [
       playlist.playlistUrl,
-      playlist.initUrl,
-      playlist.segmentUrls[0],
-      midSegmentUrl,
+      playlist.videoPlaylist.playlistUrl,
+      playlist.videoPlaylist.initUrl,
+      playlist.videoPlaylist.segmentUrls[0],
+      midVideoSegmentUrl,
+      audio0.playlistUrl,
+      audio0.initUrl,
+      audio0.segmentUrls[0],
     ]);
   } finally {
     streamWatcher.stop();
