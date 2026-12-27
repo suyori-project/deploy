@@ -49,3 +49,4 @@ jobs:
           python3 scripts/verify_images.py --bom bom/v1.2.2.yaml
           python3 scripts/verify_images.py --bom bom/v1.2.3.yaml
           python3 scripts/verify_images.py --bom bom/v1.2.4.yaml
+          python3 scripts/verify_images.py --bom bom/v1.2.5.yaml

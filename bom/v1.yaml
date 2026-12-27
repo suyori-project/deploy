@@ -1,6 +1,6 @@
 apiVersion: suyori.io/v1
 kind: ReleaseBillOfMaterials
-release_train: "1.2.4"
+release_train: "1.2.5"
 contract_version: "v1"
 
 components:
@@ -65,9 +65,9 @@ components:
 
   - name: media-relay
     repository: https://github.com/suyori-project/media-relay
-    commit: ed5eb481a61576c153d12b7435dda5c611a0301b
-    image: ghcr.io/suyori-project/media-relay@sha256:887bc9c97df237940f428b64a04928cda32112e04bfa7ce4acf70515ee822500
-    version: "1.2.4"
+    commit: 40e21e91f987c135bab3d92723340769a37bab2a
+    image: ghcr.io/suyori-project/media-relay@sha256:cd1872d1a460614145ab575803219933fb22dae03b8c7a82a1cefb68f5738648
+    version: "1.2.5"
     contract_version: "v1"
     license_spdx: "AGPL-3.0-or-later"
     category: server
@@ -82,9 +82,9 @@ components:
 
   - name: client-web
     repository: https://github.com/suyori-project/client-web
-    commit: 7ef26e22ac2fbc1d7ab741cd9bc319e87e47f1ca
-    image: ghcr.io/suyori-project/client-web@sha256:9b2b4c06cc050e53f6f91a79c532b9dd6185ceb845e7f28ceb4206dbf84f6461
-    version: "1.2.4"
+    commit: c585a583b40952e984186ea37be65095b607da3b
+    image: ghcr.io/suyori-project/client-web@sha256:55f27afe5a2f35002882c0a8f9f9ad4d70ef4be820469bd7fb1f883c8db41d12
+    version: "1.2.5"
     contract_version: "v1"
     license_spdx: "AGPL-3.0-or-later"
     category: client
@@ -124,7 +124,7 @@ components:
 
   - name: deploy
     repository: https://github.com/suyori-project/deploy
-    version: "1.2.4"
+    version: "1.2.5"
     contract_version: "v1"
     license_spdx: "Apache-2.0"
     category: deploy
@@ -140,9 +140,9 @@ components:
 
   - name: worker-ffmpeg
     repository: https://github.com/suyori-project/worker-ffmpeg
-    commit: 78769e3df46bb656c1caaae5834096859460a91b
-    image: ghcr.io/suyori-project/worker-ffmpeg@sha256:81834cb672919137b9c63678b965a5a9d969ef5d4fd4571be3e01d3c8fc089a4
-    version: "1.2.4"
+    commit: 0905210fc70c8a4054afe6f806e88c812f8cde42
+    image: ghcr.io/suyori-project/worker-ffmpeg@sha256:1f8b81ae79a79d5fd939a33acce02c03cc422cc354851294a884b153840c6423
+    version: "1.2.5"
     contract_version: "v1"
     license_spdx: "AGPL-3.0-or-later"
     category: plugin-playback-transform
