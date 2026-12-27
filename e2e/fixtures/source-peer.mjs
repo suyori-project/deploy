@@ -77,7 +77,10 @@ export function createRankPeer({
   const showEvents = [];
   let synchronousMisses = 0;
   const leases = acquisitionPeer();
-  if (parity) indexes.register({ ...rows[0], episode: 3 });
+  if (parity) {
+    indexes.register({ ...rows[0], episode: 3 });
+    indexes.register({ ...rows[0], episode: 8 });
+  }
   for (const row of rows) indexes.register(row);
   const url = new URL("/source/primary.mp4", origin).href;
   const sessions = new Set();

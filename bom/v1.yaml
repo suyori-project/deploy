@@ -1,6 +1,6 @@
 apiVersion: suyori.io/v1
 kind: ReleaseBillOfMaterials
-release_train: "1.2.5"
+release_train: "1.2.6"
 contract_version: "v1"
 
 components:
@@ -56,9 +56,9 @@ components:
   # Core server, clients, diagnostics, bridges, worker, operator, and tooling
   - name: core
     repository: https://github.com/suyori-project/core
-    commit: 021740884f14979b15a864790d9a3517e7a3d469
-    image: ghcr.io/suyori-project/core@sha256:37233bebda7660416e7f23a0216d1bebfd70c1a91dc577f6a7c38951acbe38bf
-    version: "1.2.4"
+    commit: 091209129f728268791af8e7495d0f2448550e98
+    image: ghcr.io/suyori-project/core@sha256:21baed49e3a77bf516b409aa7e7288a543caa111c2fc9b55cc7a7a9c66ac0b89
+    version: "1.2.6"
     contract_version: "v1"
     license_spdx: "AGPL-3.0-or-later"
     category: server
@@ -124,7 +124,7 @@ components:
 
   - name: deploy
     repository: https://github.com/suyori-project/deploy
-    version: "1.2.5"
+    version: "1.2.6"
     contract_version: "v1"
     license_spdx: "Apache-2.0"
     category: deploy
