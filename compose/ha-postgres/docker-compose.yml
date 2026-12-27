@@ -27,7 +27,7 @@ x-core-common: &core-common
     ops:
 
 x-media-relay-common: &media-relay-common
-  image: ghcr.io/suyori-project/media-relay@sha256:887bc9c97df237940f428b64a04928cda32112e04bfa7ce4acf70515ee822500
+  image: ghcr.io/suyori-project/media-relay@sha256:cd1872d1a460614145ab575803219933fb22dae03b8c7a82a1cefb68f5738648
   restart: unless-stopped
   depends_on:
     - core-1
@@ -115,7 +115,7 @@ services:
     <<: *media-relay-common
 
   client-web:
-    image: ghcr.io/suyori-project/client-web@sha256:9b2b4c06cc050e53f6f91a79c532b9dd6185ceb845e7f28ceb4206dbf84f6461
+    image: ghcr.io/suyori-project/client-web@sha256:55f27afe5a2f35002882c0a8f9f9ad4d70ef4be820469bd7fb1f883c8db41d12
     restart: unless-stopped
     depends_on:
       - core-1

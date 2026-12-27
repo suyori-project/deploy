@@ -50,6 +50,7 @@ jobs:
           python3 scripts/verify_bom.py --bom bom/v1.2.2.yaml
           python3 scripts/verify_bom.py --bom bom/v1.2.3.yaml
           python3 scripts/verify_bom.py --bom bom/v1.2.4.yaml
+          python3 scripts/verify_bom.py --bom bom/v1.2.5.yaml
           python3 -m unittest discover -s scripts/tests -v
 
   provenance:
@@ -97,6 +98,8 @@ jobs:
           python3 scripts/verify_images.py --bom bom/v1.2.3.yaml
           python3 scripts/verify_bom.py --bom bom/v1.2.4.yaml --check-remote
           python3 scripts/verify_images.py --bom bom/v1.2.4.yaml
+          python3 scripts/verify_bom.py --bom bom/v1.2.5.yaml --check-remote
+          python3 scripts/verify_images.py --bom bom/v1.2.5.yaml
 
   sdk-interop:
     name: Official SDK interoperability (Rust, Go, TypeScript, Python)
