@@ -11,6 +11,7 @@ let active = 0;
 const expected = new Map();
 let sharedMovies = 0;
 let sameTitleReleases = 0;
+let wrongSeasonChecked = 0;
 
 export function observation() {
   return {
@@ -20,6 +21,7 @@ export function observation() {
     availableBefore,
     sharedMovies,
     sameTitleReleases,
+    wrongSeasonChecked,
     delayedMovieProviders: [...started].sort(),
   };
 }
@@ -54,6 +56,7 @@ export function observeAvailability(rows) {
       if (active) availableBefore = true;
     }
     if (record.title.includes(".CAM.")) sameTitle.add(record.hash);
+    if (record.wrongSeason) wrongSeasonChecked++;
   }
   sameTitleReleases += sameTitle.size;
   availability++;
@@ -78,8 +81,10 @@ export function answer(provider, page, response) {
   return true;
 }
 
-function row(media, provider, suffix, size) {
-  const name = media.title.replaceAll(" ", ".") + "." + suffix;
+function row(media, provider, suffix, size, { wrongSeason = false } = {}) {
+  const name = suffix.includes(" ")
+    ? `${media.title} ${suffix}`
+    : media.title.replaceAll(" ", ".") + "." + suffix;
   // Two different publications of one movie. Two distinct encodes with
   // identical CAM names must instead survive until the policy rejects both.
   const movie = media.domain === "movie";
@@ -89,7 +94,7 @@ function row(media, provider, suffix, size) {
     .digest("hex")
     .slice(0, 32);
   const hash = createHash("sha1").update(name.includes(".CAM.") ? provider + name : name).digest("hex");
-  expected.set(guid, { title, hash, movie });
+  expected.set(guid, { title, hash, movie, wrongSeason });
   const display = movie ? "&dn=" + encodeURIComponent(title) : "";
   return {
     guid,
@@ -119,11 +124,20 @@ export function releases(media, provider, query) {
         make("S01E01.Archive.480p.WEB-DL.AV1.OPUS.webm"),
       ];
     case "anime":
+      if (query.pack)
+        return [make("S01.01-12.240p.H.264.AAC.mkv", 24_000_000_000)];
       if (media.episode === 3)
         return [
           make("S01E03.360p.WEB-DL.AV1.AAC-High.mkv"),
           make("S01E03.240p.WEB-DL.H.264.AAC.mp4"),
           make("S01E03.360p.WEB-DL.HEVC.10bit.EAC3.mkv"),
+        ];
+      if (media.episode === 8)
+        return [
+          make("S01E08.1080p.WEB-DL.H.264.AAC.mkv"),
+          row(media, provider, "S02E08.1080p.WEB-DL.H.264.AAC.mkv", 1_000_000_000, { wrongSeason: true }),
+          row(media, provider, "2nd Season - 08 [1080p WEB-DL H.264 AAC].mkv", 1_000_000_000, { wrongSeason: true }),
+          row(media, provider, "S03E08.1080p.WEB-DL.H.264.AAC.mkv", 1_000_000_000, { wrongSeason: true }),
         ];
       return [
         make("S01.01-12.240p.H.264.AAC.mkv", 24_000_000_000),

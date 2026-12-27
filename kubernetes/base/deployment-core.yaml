@@ -30,7 +30,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: core
-          image: ghcr.io/suyori-project/core@sha256:37233bebda7660416e7f23a0216d1bebfd70c1a91dc577f6a7c38951acbe38bf
+          image: ghcr.io/suyori-project/core@sha256:21baed49e3a77bf516b409aa7e7288a543caa111c2fc9b55cc7a7a9c66ac0b89
           args: ["--config", "/etc/suyori/server.yaml"]
           ports:
             - name: public

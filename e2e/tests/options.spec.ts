@@ -12,7 +12,12 @@ type Row = {
 type Options = {
   options?: Row[];
   trace?: {
-    decisions?: { candidateId: string; outcome: string; reason: string }[];
+    decisions?: {
+      step?: string;
+      candidateId: string;
+      outcome: string;
+      reason: string;
+    }[];
   };
 };
 const client = {
@@ -206,6 +211,48 @@ test("Parallel duplicate discovery produces one check and no playback until sele
         (d) => d.outcome === "rejected" && d.reason.includes("cam"),
       ) ?? [];
     expect(new Set(rejected.map((d) => d.candidateId)).size).toBe(2);
+
+    // Strict season matching (M23 / v1.2.6): when resolving Season 1 Episode 8,
+    // explicit wrong-season candidates (S02E08, 2nd Season - 08, S03E08) must be
+    // rejected before availability checks while legitimate Season 1 candidates pass.
+    const ep8 = (await details(alice, anime)).episodes.find(
+      (e) =>
+        e.episodeRef.kind === "EPISODE_KIND_REGULAR" &&
+        e.episodeRef.episodeNumber === 8,
+    )?.episodeRef;
+    expect(!!ep8?.canonicalEpisodeId).toBeTruthy();
+    const ep8Set = await call<Options>("ListPlaybackOptions", {
+      profileId,
+      canonicalMediaId: anime,
+      canonicalEpisodeId: ep8?.canonicalEpisodeId,
+      client: { ...client, platform: "TV" },
+    });
+    const ep8Titles = (ep8Set.options ?? []).map((o) => o.releaseTitle);
+    expect(ep8Titles).toContain(
+      "The.Tide.Almanac.S01E08.1080p.WEB-DL.H.264.AAC.mkv",
+    );
+    expect(
+      ep8Titles.every(
+        (t) =>
+          !/S0[23]E08|2nd Season/i.test(t) &&
+          t.startsWith("The.Tide.Almanac.S01"),
+      ),
+    ).toBe(true);
+    const releaseMatchRejections =
+      ep8Set.trace?.decisions?.filter(
+        (d) => d.step === "release_match" && d.outcome === "rejected",
+      ) ?? [];
+    const season2Rejects = releaseMatchRejections.filter((d) =>
+      d.reason.includes("release targets season 2, expected season 1"),
+    );
+    const season3Rejects = releaseMatchRejections.filter((d) =>
+      d.reason.includes("release targets season 3, expected season 1"),
+    );
+    expect(new Set(season2Rejects.map((d) => d.candidateId)).size).toBe(2);
+    expect(new Set(season3Rejects.map((d) => d.candidateId)).size).toBe(1);
+    const afterEp8 = await stats();
+    expect(afterEp8.observation.wrongSeasonChecked).toBe(0);
+    expect(afterEp8.opened).toBe(final.opened);
   } finally {
     await peer.close();
     await alice.context.close();
